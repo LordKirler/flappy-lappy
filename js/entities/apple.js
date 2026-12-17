@@ -42,6 +42,7 @@ export class Apple {
         ctx.fill();
         ctx.stroke();
 
+        //vvv
         // Блик
         ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
         ctx.beginPath();
