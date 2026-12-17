@@ -2,6 +2,7 @@ import { CONFIG } from "./config.js";
 import { InputHandler } from "./input.js";
 import { Goose } from "./entities/goose.js";
 import { Apple } from "./entities/apple.js";
+import { CloudManager } from "./entities/cloud.js";
 import { Spawner } from "./spawner.js";
 import { SoundManager } from "./sound.js";
 import { UIManager } from "./ui.js";
@@ -21,38 +22,6 @@ function rectsOverlap(a, b) {
         a.y < b.y + b.height &&
         a.y + a.height > b.y
     );
-}
-
-class Cloud {
-    constructor(x, y, scale, speedFactor, alpha) {
-        this.x = x;
-        this.y = y;
-        this.scale = scale;
-        this.speedFactor = speedFactor;
-        this.alpha = alpha;
-    }
-
-    update(dt, worldSpeed) {
-        this.x -= worldSpeed * this.speedFactor * dt;
-    }
-
-    draw(ctx) {
-        ctx.save();
-        ctx.translate(this.x, this.y);
-        ctx.scale(this.scale, this.scale);
-        ctx.fillStyle = `rgba(255, 255, 255, ${this.alpha})`;
-
-        ctx.beginPath();
-        ctx.arc(0, 0, 28, 0, Math.PI * 2);
-        ctx.arc(24, -8, 34, 0, Math.PI * 2);
-        ctx.arc(52, 2, 26, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-    }
-
-    isOffScreen() {
-        return this.x + 90 * this.scale < 0;
-    }
 }
 
 class Particle {
@@ -104,6 +73,7 @@ export class FlappyLappyGame {
 
         const groundHeight = CONFIG.WORLD?.GROUND_HEIGHT ?? 90;
         this.spawner = new Spawner(this.height, groundHeight);
+        this.cloudManager = new CloudManager(this.width, this.height);
 
         this.state = STATE.MENU;
         this.score = 0;
@@ -120,58 +90,10 @@ export class FlappyLappyGame {
         this.apples = [];
         this.enemies = [];
         this.particles = [];
-        this.clouds = [];
-        this.cloudSpawnTimer = 0;
 
-        this._initClouds();
         this._resizeCanvas();
         this._bindEvents();
         this._bootstrap();
-    }
-
-    _randomCloudY() {
-        const groundHeight = CONFIG.WORLD?.GROUND_HEIGHT ?? 90;
-        const minY = 65;
-        const maxY = Math.max(minY + 40, this.height - groundHeight - 230);
-        return minY + Math.random() * (maxY - minY);
-    }
-
-    _randomCloudInterval() {
-        return 1.1 + Math.random() * 2.2;
-    }
-
-    _spawnCloud(x = this.width + 90) {
-        const scale = 0.7 + Math.random() * 0.65;
-        const speedFactor = 0.22 + Math.random() * 0.28;
-        const alpha = 0.55 + Math.random() * 0.3;
-        this.clouds.push(
-            new Cloud(x, this._randomCloudY(), scale, speedFactor, alpha),
-        );
-    }
-
-    _initClouds() {
-        this.clouds = [];
-        const initialCount = 4;
-        for (let i = 0; i < initialCount; i++) {
-            const x =
-                (this.width / initialCount) * i +
-                Math.random() * (this.width / initialCount) * 0.6;
-            this._spawnCloud(x);
-        }
-        this.cloudSpawnTimer = this._randomCloudInterval();
-    }
-
-    _updateClouds(dt, speed) {
-        this.cloudSpawnTimer -= dt;
-        if (this.cloudSpawnTimer <= 0) {
-            this._spawnCloud();
-            this.cloudSpawnTimer = this._randomCloudInterval();
-        }
-
-        for (const cloud of this.clouds) {
-            cloud.update(dt, speed);
-        }
-        this.clouds = this.clouds.filter((c) => !c.isOffScreen());
     }
 
     async _bootstrap() {
@@ -208,6 +130,10 @@ export class FlappyLappyGame {
         if (this.spawner) {
             const groundHeight = CONFIG.WORLD?.GROUND_HEIGHT ?? 90;
             this.spawner.setDimensions(this.height, groundHeight);
+        }
+
+        if (this.cloudManager) {
+            this.cloudManager.setDimensions(this.width, this.height);
         }
 
         if (this.goose && this.state === STATE.MENU) {
@@ -272,7 +198,7 @@ export class FlappyLappyGame {
         this.apples = [];
         this.enemies = [];
         this.particles = [];
-        this._initClouds();
+        this.cloudManager.init();
 
         this.goose.reset(this.width * 0.26, this.height * 0.45);
         this.goose.flap();
@@ -305,7 +231,7 @@ export class FlappyLappyGame {
         this.apples = [];
         this.enemies = [];
         this.particles = [];
-        this._initClouds();
+        this.cloudManager.init();
         this.goose.reset(this.width * 0.26, this.height * 0.45);
         this.ui.updateScore(0, this.bestScore);
         this.ui.showScreen("menu");
@@ -387,7 +313,7 @@ export class FlappyLappyGame {
         if (this.state === STATE.MENU) {
             this.groundScroll =
                 (this.groundScroll + this.worldSpeed * 0.6 * dt) % 48;
-            this._updateClouds(dt, this.worldSpeed * 0.6);
+            this.cloudManager.update(dt, this.worldSpeed * 0.6);
             this.goose.y =
                 this.height * 0.45 + Math.sin(performance.now() * 0.004) * 10;
             return;
@@ -400,7 +326,7 @@ export class FlappyLappyGame {
         const baseSpeed = CONFIG.WORLD?.BASE_SPEED ?? 190;
         this.worldSpeed = Math.min(maxSpeed, baseSpeed + this.score * 2.5);
         this.groundScroll = (this.groundScroll + this.worldSpeed * dt) % 48;
-        this._updateClouds(dt, this.worldSpeed);
+        this.cloudManager.update(dt, this.worldSpeed);
 
         if (this.invulnTimer > 0) {
             this.invulnTimer -= dt;
@@ -523,9 +449,7 @@ export class FlappyLappyGame {
         this.ctx.fillRect(0, 0, this.width, this.height - groundHeight);
 
         // Облака
-        for (const cloud of this.clouds) {
-            cloud.draw(this.ctx);
-        }
+        this.cloudManager.draw(this.ctx);
 
         // Земля
         const groundY = this.height - groundHeight;
@@ -595,12 +519,3 @@ export class FlappyLappyGame {
         requestAnimationFrame((t) => this._loop(t));
     }
 }
-/*[cite: 1]
-
-### Что изменилось
-* **Плавное движение:** каждое облако хранит свою координату `x`, масштаб и множитель скорости, двигается непрерывно по `dt` и удаляется только после полного выхода за левый край экрана[cite: 1].
-* **Случайная высота:** `_randomCloudY()` выбирает высоту в диапазоне от верхнего края неба до зоны полёта/земли[cite: 1].
-* **Случайная частота:** таймер спавна сбрасывается через `_randomCloudInterval()` (`1.1`–`3.3` сек), поэтому облака появляются неравномерно[cite: 1].
-
-Если нужно сделать интервалы появления более редкими или частыми, можно подправить числа в `_randomCloudInterval()` (`1.1 + Math.random() * 2.2`).
-*/
