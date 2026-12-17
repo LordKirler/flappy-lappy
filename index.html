@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ru">
+    <head>
+        <meta charset="UTF-8" />
+        <meta
+            name="viewport"
+            content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+        />
+        <title>Flappy Lappy — Гусь против котов и хлеба</title>
+        <link rel="stylesheet" href="style.css" />
+        <!-- Yandex Games SDK -->
+        <script src="https://yandex.ru/games/sdk/v2"></script>
+    </head>
+    <body>
+        <div id="game-wrapper">
+            <!-- Игровой холст с фиксированным логическим разрешением (масштабируется CSS) -->
+            <canvas id="game-canvas" width="480" height="720"></canvas>
+
+            <!-- Слой интерфейса поверх Canvas -->
+            <div id="ui-layer">
+                <!-- Верхняя панель со счётом во время игры -->
+                <div id="hud" class="hidden">
+                    <div id="score-display">0</div>
+                    <button id="pause-btn" class="icon-btn" aria-label="Пауза">
+                        ⏸
+                    </button>
+                </div>
+
+                <!-- Кнопка плевка яблоком для мобильных устройств -->
+                <button
+                    id="shoot-btn"
+                    class="action-btn hidden"
+                    aria-label="Плюнуть яблоком"
+                >
+                    🍎
+                </button>
+
+                <!-- Главное меню -->
+                <div id="menu-screen" class="overlay-screen">
+                    <h1 class="game-title">Flappy Lappy</h1>
+                    <p class="subtitle">
+                        Уклоняйся от труб, отбивайся от котов и хлеба!
+                    </p>
+                    <div class="best-score-badge">
+                        Рекорд: <span id="menu-best-score">0</span>
+                    </div>
+                    <button id="start-btn" class="primary-btn">ИГРАТЬ</button>
+                    <button id="leaderboard-btn" class="secondary-btn">
+                        Лидеры
+                    </button>
+                </div>
+
+                <!-- Экран паузы -->
+                <div id="pause-screen" class="overlay-screen hidden">
+                    <h2>Пауза</h2>
+                    <button id="resume-btn" class="primary-btn">
+                        Продолжить
+                    </button>
+                </div>
+
+                <!-- Экран проигрыша -->
+                <div id="gameover-screen" class="overlay-screen hidden">
+                    <h2>Потрачено!</h2>
+                    <div class="stats-box">
+                        <div>Счёт: <strong id="final-score">0</strong></div>
+                        <div>
+                            Рекорд: <strong id="final-best-score">0</strong>
+                        </div>
+                    </div>
+                    <button id="revive-btn" class="reward-btn">
+                        ❤️ Возродиться (реклама)
+                    </button>
+                    <button id="restart-btn" class="primary-btn">
+                        Ещё раз
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Точка входа (ES-модули) -->
+        <script type="module" src="./js/main.js"></script>
+    </body>
+</html>
