@@ -32,13 +32,13 @@ body {
     justify-content: center;
 }
 
-/* Canvas сохраняет пропорции 2:3 и подстраивается под любой экран */
+/* Canvas сохраняет пропорции и подстраивается под экран */
 #game-canvas {
     width: 100%;
     height: 100%;
     max-width: 100vw;
     max-height: 100vh;
-    aspect-ratio: 2 / 3;
+    aspect-ratio: 3 / 5;
     object-fit: contain;
     background: #70c5ce;
     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
@@ -60,7 +60,7 @@ body {
 }
 
 /* HUD во время забега */
-#hud {
+.hud-bar {
     position: absolute;
     top: 20px;
     left: 0;
@@ -68,14 +68,32 @@ body {
     padding: 0 24px;
     display: flex;
     justify-content: space-between;
-    align-items: center;
+    align-items: flex-start;
     pointer-events: none;
 }
 
-#score-display {
+.score-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+#score-value {
     font-size: 48px;
+    line-height: 1;
     font-weight: 900;
     text-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
+}
+
+.hud-best {
+    font-size: 14px;
+    font-weight: 700;
+    text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+
+.hud-actions {
+    display: flex;
+    gap: 10px;
 }
 
 .icon-btn {
@@ -121,9 +139,11 @@ body {
 .overlay-screen {
     pointer-events: auto;
     width: min(88vw, 360px);
+    max-height: 85vh;
+    overflow-y: auto;
     padding: 28px 24px;
     border-radius: 24px;
-    background: rgba(19, 28, 41, 0.88);
+    background: rgba(19, 28, 41, 0.9);
     backdrop-filter: blur(10px);
     box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
     text-align: center;
@@ -146,7 +166,8 @@ body {
 }
 
 .best-score-badge,
-.stats-box {
+.stats-box,
+.leaderboard-box {
     background: rgba(255, 255, 255, 0.08);
     padding: 12px 16px;
     border-radius: 14px;
@@ -154,6 +175,43 @@ body {
     display: flex;
     flex-direction: column;
     gap: 6px;
+}
+
+.leaderboard-box h3 {
+    font-size: 15px;
+    color: #ffd166;
+}
+
+.leaderboard-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 14px;
+    text-align: left;
+}
+
+.leaderboard-list li {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.lb-rank {
+    color: #94a3b8;
+    min-width: 28px;
+}
+
+.lb-name {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.lb-score {
+    font-weight: 700;
+    color: #2ec4b6;
 }
 
 button.primary-btn,
@@ -168,6 +226,13 @@ button.reward-btn {
     transition:
         transform 0.1s ease,
         filter 0.15s ease;
+}
+
+button.primary-btn:disabled,
+button.secondary-btn:disabled,
+button.reward-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
 }
 
 button.primary-btn {

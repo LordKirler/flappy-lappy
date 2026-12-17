@@ -26,7 +26,7 @@ export class Goose {
     }
 
     flap() {
-        this.vy = CONFIG.GOOSE.FLAP_FORCE;
+        this.vy = CONFIG.GOOSE.JUMP_FORCE;
         this.wingFrame = 0;
     }
 
@@ -35,7 +35,7 @@ export class Goose {
     }
 
     triggerShoot() {
-        this.shootCooldown = CONFIG.APPLE.COOLDOWN;
+        this.shootCooldown = CONFIG.GOOSE.SHOOT_COOLDOWN;
         this.mouthOpenTimer = 0.2;
         return {
             x: this.x + this.width * 0.6,

@@ -9,11 +9,14 @@ export class UIManager {
 
         this.scoreValueEl = document.getElementById("score-value");
         this.bestValueEl = document.getElementById("best-value");
+        this.menuBestScoreEl = document.getElementById("menu-best-score");
         this.finalScoreEl = document.getElementById("final-score");
-        this.finalBestEl = document.getElementById("final-best");
+        this.finalBestScoreEl = document.getElementById("final-best-score");
+        this.leaderboardPanelEl = document.getElementById("leaderboard-panel");
         this.leaderboardListEl = document.getElementById("leaderboard-list");
 
         this.startBtn = document.getElementById("start-btn");
+        this.leaderboardBtn = document.getElementById("leaderboard-btn");
         this.restartBtn = document.getElementById("restart-btn");
         this.reviveBtn = document.getElementById("revive-btn");
         this.pauseBtn = document.getElementById("pause-btn");
@@ -36,6 +39,10 @@ export class UIManager {
     _bindButtons() {
         this.startBtn?.addEventListener("click", () => {
             if (this.onStart) this.onStart();
+        });
+
+        this.leaderboardBtn?.addEventListener("click", () => {
+            this.toggleLeaderboard();
         });
 
         this.restartBtn?.addEventListener("click", () => {
@@ -68,21 +75,35 @@ export class UIManager {
     showScreen(name) {
         Object.entries(this.screens).forEach(([key, el]) => {
             if (!el) return;
-            el.classList.toggle("active", key === name);
+            el.classList.toggle("hidden", key !== name);
         });
+
+        if (this.shootBtn) {
+            this.shootBtn.classList.toggle("hidden", name !== "hud");
+        }
+    }
+
+    toggleLeaderboard() {
+        this.leaderboardPanelEl?.classList.toggle("hidden");
     }
 
     updateScore(score, bestScore) {
-        if (this.scoreValueEl) this.scoreValueEl.textContent = String(score);
-        if (this.bestValueEl) this.bestValueEl.textContent = String(bestScore);
+        const s = String(score);
+        const b = String(bestScore);
+        if (this.scoreValueEl) this.scoreValueEl.textContent = s;
+        if (this.bestValueEl) this.bestValueEl.textContent = b;
+        if (this.menuBestScoreEl) this.menuBestScoreEl.textContent = b;
     }
 
     showGameOver(score, bestScore, canRevive = true) {
         if (this.finalScoreEl) this.finalScoreEl.textContent = String(score);
-        if (this.finalBestEl) this.finalBestEl.textContent = String(bestScore);
+        if (this.finalBestScoreEl) {
+            this.finalBestScoreEl.textContent = String(bestScore);
+        }
         if (this.reviveBtn) {
             this.reviveBtn.hidden = !canRevive;
             this.reviveBtn.disabled = !canRevive;
+            this.reviveBtn.textContent = "❤️ Возродиться (реклама)";
         }
         this.showScreen("gameover");
     }
@@ -92,7 +113,7 @@ export class UIManager {
         this.reviveBtn.disabled = isLoading;
         this.reviveBtn.textContent = isLoading
             ? "Загрузка рекламы..."
-            : "Продолжить за рекламу";
+            : "❤️ Возродиться (реклама)";
     }
 
     renderLeaderboard(entries = []) {

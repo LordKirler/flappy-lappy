@@ -5,8 +5,14 @@
 export const CONFIG = {
     // Логический размер игрового поля
     WIDTH: 480,
-    HEIGHT: 720,
-    GROUND_HEIGHT: 80,
+    HEIGHT: 800,
+    GROUND_HEIGHT: 90,
+
+    WORLD: {
+        GROUND_HEIGHT: 90,
+        BASE_SPEED: 190,
+        MAX_SPEED: 340,
+    },
 
     // Параметры гуся
     GOOSE: {
@@ -54,6 +60,10 @@ export const CONFIG = {
             HP: 2, // хлеб покрепче — нужно 2 яблока
             SCORE: 5,
         },
+    },
+
+    ADS: {
+        INTERSTITIAL_COOLDOWN_SEC: 60,
     },
 
     // Настройки интеграции с Яндекс Играми

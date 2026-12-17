@@ -12,7 +12,7 @@ export class Enemy {
         this.height = cfg.HEIGHT;
         this.speed = cfg.SPEED;
         this.hp = cfg.HP;
-        this.points = cfg.POINTS;
+        this.points = cfg.SCORE;
 
         this.time = Math.random() * Math.PI * 2;
         this.rotation = 0;
@@ -25,11 +25,11 @@ export class Enemy {
         this.x -= (worldSpeed + this.speed) * dt;
 
         if (this.type === "cat") {
-            // Кот летит волной
-            this.y = this.baseY + Math.sin(this.time * 4) * 32;
-            this.rotation = Math.sin(this.time * 4) * 0.15;
+            const amp = CONFIG.ENEMY.CAT.WAVE_AMPLITUDE ?? 32;
+            const freq = CONFIG.ENEMY.CAT.WAVE_FREQUENCY ?? 4;
+            this.y = this.baseY + Math.sin(this.time * freq) * amp;
+            this.rotation = Math.sin(this.time * freq) * 0.15;
         } else {
-            // Хлеб летит почти ровно и слегка покачивается
             this.rotation += dt * 1.8;
         }
 
@@ -41,7 +41,7 @@ export class Enemy {
         this.hitFlash = 0.12;
         if (this.hp <= 0) {
             this.active = false;
-            return true; // враг сбит
+            return true;
         }
         return false;
     }
