@@ -1,16 +1,16 @@
 import { CONFIG } from "../config.js";
 
 const CLOUD_STYLE = {
-    minPuffs: 5,
-    maxPuffs: 9,
+    minPuffs: 3,
+    maxPuffs: 5,
     dynamicRatio: 0.45,
-    baseLineOffset: 12,
+    baseLineOffset: 16,
     minSpawnY: 65,
     groundClearance: 230,
     minSpawnInterval: 1.1,
     maxSpawnInterval: 2.2,
-    spawnMarginX: 140,
-    offscreenMarginX: 90,
+    spawnMarginX: 160,
+    offscreenMarginX: 110,
 };
 
 function randRange(min, max) {
@@ -37,7 +37,7 @@ export class Cloud {
         this.scalePulse = randRange(0.01, 0.025);
 
         this.palette = this._createPalette();
-        this.softBlur = randRange(4, 8);
+        this.softBlur = randRange(5, 8);
     }
 
     _createPuffs() {
@@ -50,13 +50,13 @@ export class Cloud {
 
         const puffs = [];
         let currentX = 0;
+        const phaseOffset = randRange(0, Math.PI * 2);
 
         for (let i = 0; i < count; i++) {
-            const t = count > 1 ? i / (count - 1) : 0.5;
-            // Куполообразный профиль: крупнее и выше в центре, ниже по краям
-            const dome = Math.sin(t * Math.PI);
-            const radius = randRange(18, 30) + dome * randRange(10, 20);
-            const offsetY = -dome * randRange(10, 22) + randRange(-3, 3);
+            // Не один пик в центре, а волнистая группа крупных объёмов
+            const wave = Math.sin(i * 1.45 + phaseOffset) * 0.5 + 0.5;
+            const radius = randRange(32, 46) + wave * randRange(8, 18);
+            const offsetY = -wave * randRange(6, 14) + randRange(-2, 2);
 
             puffs.push({
                 x: currentX,
@@ -64,13 +64,14 @@ export class Cloud {
                 baseY: offsetY,
                 r: radius,
                 baseR: radius,
+                rxScale: randRange(1.12, 1.32),
+                ryScale: randRange(0.82, 0.96),
                 phase: randRange(0, Math.PI * 2),
-                speed: randRange(0.5, 1.2),
+                speed: randRange(0.5, 1.1),
             });
 
             if (i < count - 1) {
-                // Сильное перекрытие убирает острые провалы между шапками
-                currentX += radius * randRange(0.48, 0.68);
+                currentX += radius * randRange(0.75, 0.98);
             }
         }
 
@@ -80,10 +81,12 @@ export class Cloud {
     _calculateBounds() {
         const first = this.puffs[0];
         const last = this.puffs[this.puffs.length - 1];
-        const left = first.x - first.r * 1.4;
-        const right = last.x + last.r * 1.4;
-        const top = Math.min(...this.puffs.map((p) => p.y - p.r * 1.3));
-        const bottom = CLOUD_STYLE.baseLineOffset + 14;
+        const left = first.x - first.r * first.rxScale * 1.3;
+        const right = last.x + last.r * last.rxScale * 1.3;
+        const top = Math.min(
+            ...this.puffs.map((p) => p.y - p.r * p.ryScale * 1.25),
+        );
+        const bottom = CLOUD_STYLE.baseLineOffset + 18;
 
         return {
             left,
@@ -127,56 +130,31 @@ export class Cloud {
             (1 + Math.sin(this.time * this.bobSpeed * 0.6) * this.scalePulse);
 
         for (const p of this.puffs) {
-            p.y = p.baseY + Math.sin(this.time * p.speed + p.phase) * 1.4;
+            p.y = p.baseY + Math.sin(this.time * p.speed + p.phase) * 1.2;
             p.r =
                 p.baseR *
-                (1 + Math.cos(this.time * p.speed * 0.7 + p.phase) * 0.025);
+                (1 + Math.cos(this.time * p.speed * 0.7 + p.phase) * 0.02);
         }
     }
 
-    _traceOrganicSilhouette(ctx) {
+    _traceCloudMassPath(ctx) {
         const first = this.puffs[0];
         const last = this.puffs[this.puffs.length - 1];
+        const leftX = first.x - first.r * first.rxScale * 0.85;
+        const rightX = last.x + last.r * last.rxScale * 0.85;
         const baseY = CLOUD_STYLE.baseLineOffset;
 
-        // Строим набор точек по верхнему краю, правому краю, плоскому/мягкому низу и левому краю
-        const pts = [];
-
-        // Левый край и подъём к первой шапке
-        pts.push({ x: first.x - first.r * 1.05, y: baseY - 2 });
-        pts.push({ x: first.x - first.r * 0.95, y: first.y + first.r * 0.15 });
-
-        // Верхние вершины
-        for (const p of this.puffs) {
-            pts.push({ x: p.x - p.r * 0.45, y: p.y - p.r * 0.78 });
-            pts.push({ x: p.x, y: p.y - p.r * 0.92 });
-            pts.push({ x: p.x + p.r * 0.45, y: p.y - p.r * 0.78 });
-        }
-
-        // Правый край и спуск к основанию
-        pts.push({ x: last.x + last.r * 0.95, y: last.y + last.r * 0.15 });
-        pts.push({ x: last.x + last.r * 1.05, y: baseY - 2 });
-
-        // Мягкое основание облака (кучевые облака снизу более ровные и приглушённые)
-        const midX = (first.x + last.x) * 0.5;
-        pts.push({ x: last.x + last.r * 0.35, y: baseY + 4 });
-        pts.push({ x: midX, y: baseY + 5 });
-        pts.push({ x: first.x - last.r * 0.35, y: baseY + 4 });
-
         ctx.beginPath();
-        const firstMidX = (pts[pts.length - 1].x + pts[0].x) * 0.5;
-        const firstMidY = (pts[pts.length - 1].y + pts[0].y) * 0.5;
-        ctx.moveTo(firstMidX, firstMidY);
+        // Широкая вытянутая основа — без сужения в треугольник
+        ctx.roundRect(leftX, baseY - 12, rightX - leftX, 22, 11);
 
-        for (let i = 0; i < pts.length; i++) {
-            const curr = pts[i];
-            const next = pts[(i + 1) % pts.length];
-            const midXNext = (curr.x + next.x) * 0.5;
-            const midYNext = (curr.y + next.y) * 0.5;
-            ctx.quadraticCurveTo(curr.x, curr.y, midXNext, midYNext);
+        // Крупные овальные сегменты облака
+        for (const p of this.puffs) {
+            const rx = p.r * p.rxScale;
+            const ry = p.r * p.ryScale;
+            ctx.moveTo(p.x + rx, p.y);
+            ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
         }
-
-        ctx.closePath();
     }
 
     draw(ctx) {
@@ -184,12 +162,12 @@ export class Cloud {
         ctx.translate(this.x, this.y);
         ctx.scale(this.currentScale, this.currentScale);
 
-        // 1. Базовый мягкий силуэт
+        // 1. Мягкий общий силуэт без «треугольного» стягивания
         ctx.save();
         if ("filter" in ctx) {
             ctx.filter = `blur(${this.softBlur}px)`;
         }
-        this._traceOrganicSilhouette(ctx);
+        this._traceCloudMassPath(ctx);
 
         const baseGrad = ctx.createLinearGradient(
             0,
@@ -198,30 +176,32 @@ export class Cloud {
             this.bounds.bottom,
         );
         baseGrad.addColorStop(0, this.palette.highlight);
-        baseGrad.addColorStop(0.58, this.palette.body);
+        baseGrad.addColorStop(0.62, this.palette.body);
         baseGrad.addColorStop(1, this.palette.shadow);
 
         ctx.fillStyle = baseGrad;
         ctx.fill();
         ctx.restore();
 
-        // 2. Объёмные радиальные «шапки» внутри силуэта для глубины
+        // 2. Объёмные радиальные градиенты по каждому крупному сегменту
         ctx.save();
-        this._traceOrganicSilhouette(ctx);
+        this._traceCloudMassPath(ctx);
         ctx.clip();
 
         if ("filter" in ctx) {
-            ctx.filter = `blur(${Math.max(2, this.softBlur * 0.65)}px)`;
+            ctx.filter = `blur(${Math.max(3, this.softBlur * 0.65)}px)`;
         }
 
         for (const p of this.puffs) {
+            const rx = p.r * p.rxScale;
+            const ry = p.r * p.ryScale;
             const puffGrad = ctx.createRadialGradient(
-                p.x - p.r * 0.2,
-                p.y - p.r * 0.35,
-                p.r * 0.1,
+                p.x - rx * 0.15,
+                p.y - ry * 0.35,
+                p.r * 0.12,
                 p.x,
                 p.y,
-                p.r * 1.15,
+                Math.max(rx, ry) * 1.15,
             );
             puffGrad.addColorStop(0, this.palette.highlight);
             puffGrad.addColorStop(0.65, this.palette.body);
@@ -229,14 +209,14 @@ export class Cloud {
 
             ctx.fillStyle = puffGrad;
             ctx.beginPath();
-            ctx.arc(p.x, p.y, p.r * 1.15, 0, Math.PI * 2);
+            ctx.ellipse(p.x, p.y, rx * 1.12, ry * 1.12, 0, 0, Math.PI * 2);
             ctx.fill();
         }
 
-        // Лёгкая притенённая полоса внизу для реалистичного веса
+        // Тень снизу вдоль широкого основания
         const bottomShadow = ctx.createLinearGradient(
             0,
-            CLOUD_STYLE.baseLineOffset - 8,
+            CLOUD_STYLE.baseLineOffset - 10,
             0,
             this.bounds.bottom,
         );
@@ -245,9 +225,9 @@ export class Cloud {
         ctx.fillStyle = bottomShadow;
         ctx.fillRect(
             this.bounds.left,
-            CLOUD_STYLE.baseLineOffset - 8,
+            CLOUD_STYLE.baseLineOffset - 10,
             this.bounds.width,
-            this.bounds.bottom - (CLOUD_STYLE.baseLineOffset - 8),
+            this.bounds.bottom - (CLOUD_STYLE.baseLineOffset - 10),
         );
 
         ctx.restore();
