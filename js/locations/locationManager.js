@@ -47,4 +47,35 @@ export class LocationManager {
 
         return { changed, location: this.current };
     }
+
+    getProgress(score) {
+        const safeScore = Number.isFinite(score) ? score : 0;
+        const currentTheme = this.themes[this.index];
+        const nextTheme = this.themes[this.index + 1] ?? null;
+
+        if (!nextTheme) {
+            return {
+                percent: 100,
+                remaining: 0,
+                nextName: null,
+                currentName: currentTheme?.name ?? "",
+                isMax: true,
+            };
+        }
+
+        const startScore = currentTheme.minScore ?? 0;
+        const targetScore = nextTheme.minScore ?? startScore + 1;
+        const total = Math.max(1, targetScore - startScore);
+        const passed = Math.max(0, safeScore - startScore);
+        const percent = Math.min(100, Math.round((passed / total) * 100));
+        const remaining = Math.max(0, targetScore - safeScore);
+
+        return {
+            percent,
+            remaining,
+            nextName: nextTheme.name,
+            currentName: currentTheme.name,
+            isMax: false,
+        };
+    }
 }

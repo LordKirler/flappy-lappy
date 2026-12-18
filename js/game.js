@@ -36,6 +36,13 @@ export class FlappyLappyGame {
         this.renderer = new GameRenderer(this.ctx);
         this.locations = new LocationManager();
 
+        this.locProgressFill = document.getElementById(
+            "location-progress-fill",
+        );
+        this.locProgressLabel = document.getElementById(
+            "location-progress-label",
+        );
+
         this.width = CONFIG.WIDTH ?? 480;
         this.height = CONFIG.HEIGHT ?? 800;
         this.dpr = 1;
@@ -83,6 +90,7 @@ export class FlappyLappyGame {
         await this.yandex.init();
         this.bestScore = await this.yandex.loadBestScore();
         this.ui.updateScore(0, this.bestScore);
+        this._updateLocationProgress();
 
         const entries = await this.yandex.getLeaderboardEntries(5);
         this.ui.renderLeaderboard(entries);
@@ -192,6 +200,7 @@ export class FlappyLappyGame {
         this.sound.playFlap();
 
         this.ui.updateScore(this.score, this.bestScore);
+        this._updateLocationProgress();
         this.ui.showScreen("hud");
         this.lastTime = performance.now();
         this.state = STATE.PLAYING;
@@ -224,6 +233,7 @@ export class FlappyLappyGame {
         this.cloudManager.init();
         this.squirrel.reset(this.width * 0.26, this.height * 0.45);
         this.ui.updateScore(0, this.bestScore);
+        this._updateLocationProgress();
         this.ui.showScreen("menu");
         this.yandex.gameplayStop();
     }
@@ -283,12 +293,26 @@ export class FlappyLappyGame {
         this.yandex.gameplayStart();
     }
 
+    _updateLocationProgress() {
+        if (!this.locProgressFill || !this.locProgressLabel) return;
+
+        const progress = this.locations.getProgress(this.score);
+        this.locProgressFill.style.width = `${progress.percent}%`;
+
+        if (progress.isMax) {
+            this.locProgressLabel.textContent = "Макс. локация";
+        } else {
+            this.locProgressLabel.textContent = `До «${progress.nextName}»: ${progress.remaining}`;
+        }
+    }
+
     _addScore(pts = 1) {
         this.score += pts;
         if (this.score > this.bestScore) {
             this.bestScore = this.score;
         }
         this.ui.updateScore(this.score, this.bestScore);
+        this._updateLocationProgress();
     }
 
     _spawnBurst(x, y, color, count = 10) {
@@ -329,6 +353,7 @@ export class FlappyLappyGame {
         const { changed, location } = this.locations.update(dt, this.score);
         if (changed) {
             this.ui.showLocationBanner?.(location.name);
+            this._updateLocationProgress();
         }
         this.spawner.setLocation?.(location);
 

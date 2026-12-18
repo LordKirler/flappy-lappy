@@ -20,6 +20,24 @@
             <div id="ui-layer">
                 <!-- Верхняя панель со счётом и управлением во время игры -->
                 <div id="hud-screen" class="hud-bar hidden">
+                    <!-- Полоса прогресса до следующей локации -->
+                    <div
+                        id="location-progress-wrap"
+                        class="location-progress-wrap"
+                        aria-hidden="true"
+                    >
+                        <div class="location-progress-track">
+                            <div
+                                id="location-progress-fill"
+                                class="location-progress-fill"
+                            ></div>
+                        </div>
+                        <div
+                            id="location-progress-label"
+                            class="location-progress-label"
+                        ></div>
+                    </div>
+
                     <div class="score-group">
                         <div id="score-value">0</div>
                         <div class="hud-best">
