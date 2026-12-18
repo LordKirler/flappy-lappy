@@ -89,7 +89,6 @@ export class CatEnemy {
         const eyeColors = ["#FACC15", "#4ADE80", "#FBBF24", "#A3E635"];
         const hasPatch = Math.random() < 0.55;
         const patchSide = Math.random() < 0.5 ? -1 : 1;
-        const tailDir = Math.random() < 0.5 ? -1 : 1;
 
         return {
             scale,
@@ -103,13 +102,13 @@ export class CatEnemy {
             whiskerDroop: randRange(-0.03, 0.05),
             blinkPhase: randRange(0, Math.PI * 2),
             blinkSpeed: randRange(1.2, 2.4),
-            tailDir,
-            tailLength: randRange(0.55, 0.78),
-            tailThickness: randRange(0.11, 0.15),
-            tailWagSpeed: randRange(6.5, 11.0),
-            tailWagAmp: randRange(0.28, 0.52),
+            tailDir: 1, // Хвост всегда направлен вправо
+            tailLength: randRange(0.68, 0.92),
+            tailThickness: randRange(0.15, 0.2),
+            tailWagSpeed: randRange(5.5, 8.5),
+            tailWagAmp: randRange(0.55, 0.95),
             tailPhase: randRange(0, Math.PI * 2),
-            hasTailTip: Math.random() < 0.45,
+            hasTailTip: Math.random() < 0.55,
         };
     }
 
@@ -160,67 +159,227 @@ export class CatEnemy {
         ctx.restore();
     }
 
+    _sampleBaseSpine(t, p0, p1, p2, p3) {
+        const u = 1 - t;
+        const tt = t * t;
+        const uu = u * u;
+        const uuu = uu * u;
+        const ttt = tt * t;
+
+        return {
+            x: uuu * p0.x + 3 * uu * t * p1.x + 3 * u * tt * p2.x + ttt * p3.x,
+            y: uuu * p0.y + 3 * uu * t * p1.y + 3 * u * tt * p2.y + ttt * p3.y,
+        };
+    }
+
+    _getTailSpinePoint(t, geom) {
+        const { p0, p1, p2, p3, tWave, waveAmp, curlAmp, len } = geom;
+        const basePt = this._sampleBaseSpine(t, p0, p1, p2, p3);
+
+        // Касательная базовой дуги для получения нормали
+        const dt = 0.02;
+        const prevBase = this._sampleBaseSpine(
+            Math.max(0, t - dt),
+            p0,
+            p1,
+            p2,
+            p3,
+        );
+        const nextBase = this._sampleBaseSpine(
+            Math.min(1, t + dt),
+            p0,
+            p1,
+            p2,
+            p3,
+        );
+        const tx = nextBase.x - prevBase.x;
+        const ty = nextBase.y - prevBase.y;
+        const tLen = Math.hypot(tx, ty) || 1;
+        const nx = -ty / tLen;
+        const ny = tx / tLen;
+
+        // Бегущая волна вдоль хвоста + спиральный загиб к кончику в обе стороны
+        const env = Math.pow(t, 0.72); // у корня закреплено, дальше гнётся сильнее
+        const wave = Math.sin(tWave - t * 4.4) * waveAmp * len * 0.24 * env;
+        const spiral =
+            Math.sin(tWave * 0.85 - t * 6.2) *
+            curlAmp *
+            len *
+            0.16 *
+            Math.pow(t, 1.35);
+
+        const offset = wave + spiral;
+
+        return {
+            x: basePt.x + nx * offset,
+            y: basePt.y + ny * offset,
+        };
+    }
+
+    _getTailHalfWidth(t, baseThickness) {
+        // Не сужается в иголку: от 1.0 у основания до ~0.65 на кончике
+        const thickProfile = 1 - 0.35 * Math.pow(t, 0.85);
+        return baseThickness * 0.5 * thickProfile;
+    }
+
     _drawCatTail(ctx, w, h, a, bodyGrad, isFlashing) {
         const coat = a.coat;
-        const dir = a.tailDir;
-        const wag =
-            Math.sin(this.time * a.tailWagSpeed + a.tailPhase) * a.tailWagAmp;
-        const curl =
-            Math.cos(this.time * a.tailWagSpeed * 0.75 + a.tailPhase) * 0.16;
-
-        // Хвост выходит сбоку-снизу и красиво изгибается вверх дугой
-        const rootX = dir * w * 0.36;
-        const rootY = h * 0.24;
+        const dir = 1; // Строго направо
+        const tWave = this.time * a.tailWagSpeed + a.tailPhase;
 
         const len = Math.max(w, h) * a.tailLength;
-        const midX = rootX + dir * len * 0.48;
-        const midY = rootY - len * (0.42 + wag * 0.45);
+        const baseThickness = Math.max(8, h * a.tailThickness);
 
-        const tipX = rootX + dir * len * 0.78 + wag * w * 0.22;
-        const tipY = rootY - len * (0.86 + curl);
+        // Корень хвоста справа сзади
+        const p0 = {
+            x: dir * w * 0.34,
+            y: h * 0.22,
+        };
 
-        const ctrl1X = rootX + dir * len * 0.32;
-        const ctrl1Y = rootY - len * (0.12 + wag * 0.25);
+        // Спокойная, выразительная дуга спиральки/вопросительного знака
+        const p1 = {
+            x: p0.x + dir * len * 0.55,
+            y: p0.y + len * 0.06,
+        };
+        const p2 = {
+            x: p0.x + dir * len * 0.96,
+            y: p0.y - len * 0.42,
+        };
+        const p3 = {
+            x: p0.x + dir * len * 0.72,
+            y: p0.y - len * 0.88,
+        };
 
-        const ctrl2X = midX + dir * len * 0.26;
-        const ctrl2Y = midY - len * (0.34 + wag * 0.35);
+        const geom = {
+            p0,
+            p1,
+            p2,
+            p3,
+            tWave,
+            waveAmp: a.tailWagAmp,
+            curlAmp: 0.65 + 0.35 * Math.cos(tWave * 0.6),
+            len,
+        };
 
-        const thickness = Math.max(4.5, h * a.tailThickness);
+        const steps = 32;
+        const spine = [];
+        const leftPts = [];
+        const rightPts = [];
+
+        for (let i = 0; i <= steps; i++) {
+            const t = i / steps;
+            const pt = this._getTailSpinePoint(t, geom);
+            spine.push(pt);
+        }
+
+        for (let i = 0; i <= steps; i++) {
+            const t = i / steps;
+            const pt = spine[i];
+            const prev = spine[Math.max(0, i - 1)];
+            const next = spine[Math.min(steps, i + 1)];
+
+            const dx = next.x - prev.x;
+            const dy = next.y - prev.y;
+            const segLen = Math.hypot(dx, dy) || 1;
+            const nx = -dy / segLen;
+            const ny = dx / segLen;
+
+            const halfW = this._getTailHalfWidth(t, baseThickness);
+
+            leftPts.push({ x: pt.x + nx * halfW, y: pt.y + ny * halfW });
+            rightPts.push({ x: pt.x - nx * halfW, y: pt.y - ny * halfW });
+        }
+
+        const tipPt = spine[steps];
+        const preTipPt = spine[steps - 1];
+        const tipAngle = Math.atan2(tipPt.y - preTipPt.y, tipPt.x - preTipPt.x);
+        const tipRadius = this._getTailHalfWidth(1, baseThickness);
 
         ctx.save();
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
 
-        // Обводка хвоста
-        ctx.strokeStyle = isFlashing ? "#CBD5E1" : coat.stroke;
-        ctx.lineWidth = thickness + 4.2;
+        // Замкнутый силуэт хвоста с полноценным полукруглым кончиком
         ctx.beginPath();
-        ctx.moveTo(rootX, rootY);
-        ctx.bezierCurveTo(ctrl1X, ctrl1Y, ctrl2X, ctrl2Y, tipX, tipY);
-        ctx.stroke();
-
-        // Основной цвет хвоста
-        ctx.strokeStyle = isFlashing ? "#FFFFFF" : bodyGrad;
-        ctx.lineWidth = thickness;
-        ctx.beginPath();
-        ctx.moveTo(rootX, rootY);
-        ctx.bezierCurveTo(ctrl1X, ctrl1Y, ctrl2X, ctrl2Y, tipX, tipY);
-        ctx.stroke();
-
-        // Светлый или контрастный кончик хвостика
-        if (!isFlashing && a.hasTailTip) {
-            ctx.strokeStyle = coat.patch;
-            ctx.lineWidth = Math.max(3, thickness * 0.72);
-            ctx.beginPath();
-            ctx.moveTo(ctrl2X, ctrl2Y);
-            ctx.quadraticCurveTo(
-                (ctrl2X + tipX) * 0.5 + dir * 2,
-                (ctrl2Y + tipY) * 0.5 - 2,
-                tipX,
-                tipY,
-            );
-            ctx.stroke();
+        ctx.moveTo(leftPts[0].x, leftPts[0].y);
+        for (let i = 1; i < leftPts.length; i++) {
+            ctx.lineTo(leftPts[i].x, leftPts[i].y);
         }
+        ctx.arc(
+            tipPt.x,
+            tipPt.y,
+            tipRadius,
+            tipAngle - Math.PI / 2,
+            tipAngle + Math.PI / 2,
+            false,
+        );
+        for (let i = rightPts.length - 1; i >= 0; i--) {
+            ctx.lineTo(rightPts[i].x, rightPts[i].y);
+        }
+        ctx.closePath();
+
+        ctx.fillStyle = isFlashing ? "#FFFFFF" : bodyGrad;
+        ctx.fill();
+
+        if (!isFlashing) {
+            ctx.save();
+            ctx.clip();
+
+            // Полоски поперёк текущей оси хвоста
+            if (a.hasStripes) {
+                ctx.strokeStyle = coat.stripe;
+                ctx.lineWidth = Math.max(2.4, baseThickness * 0.24);
+                ctx.globalAlpha = 0.75;
+
+                for (const s of [0.24, 0.48, 0.72]) {
+                    const idx = Math.min(
+                        steps - 1,
+                        Math.max(1, Math.round(s * steps)),
+                    );
+                    const cPt = spine[idx];
+                    const nPt = spine[Math.min(steps, idx + 1)];
+                    const pPt = spine[Math.max(0, idx - 1)];
+
+                    const dx = nPt.x - pPt.x;
+                    const dy = nPt.y - pPt.y;
+                    const l = Math.hypot(dx, dy) || 1;
+                    const nx = -dy / l;
+                    const ny = dx / l;
+                    const r = this._getTailHalfWidth(s, baseThickness) * 1.25;
+
+                    ctx.beginPath();
+                    ctx.moveTo(cPt.x - nx * r, cPt.y - ny * r);
+                    ctx.lineTo(cPt.x + nx * r, cPt.y + ny * r);
+                    ctx.stroke();
+                }
+                ctx.globalAlpha = 1;
+            }
+
+            // Светлый кончик хвоста
+            if (a.hasTailTip) {
+                ctx.fillStyle = coat.patch;
+                ctx.beginPath();
+                ctx.arc(tipPt.x, tipPt.y, tipRadius * 1.35, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Мягкий блик вдоль одной стороны
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+            ctx.lineWidth = Math.max(1.4, baseThickness * 0.14);
+            ctx.beginPath();
+            for (let i = 0; i < leftPts.length; i++) {
+                if (i === 0) ctx.moveTo(leftPts[i].x, leftPts[i].y);
+                else ctx.lineTo(leftPts[i].x, leftPts[i].y);
+            }
+            ctx.stroke();
+
+            ctx.restore();
+        }
+
+        // Чёткая обводка хвоста
+        ctx.strokeStyle = isFlashing ? "#CBD5E1" : coat.stroke;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
 
         ctx.restore();
     }

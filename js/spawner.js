@@ -1,6 +1,7 @@
 import { CONFIG } from "./config.js";
 import { Pipe } from "./entities/pipe.js";
-import { Enemy } from "./entities/enemy.js";
+import { CatEnemy } from "./entities/catEnemy.js";
+import { BreadEnemy } from "./entities/breadEnemy.js";
 
 export class Spawner {
     constructor(worldHeight, groundHeight) {
@@ -58,7 +59,6 @@ export class Spawner {
     }
 
     _createEnemy(x) {
-        const type = Math.random() < 0.55 ? "cat" : "bread";
         const minY = 90;
         const maxY = Math.max(
             minY + 40,
@@ -66,6 +66,6 @@ export class Spawner {
         );
         const y = minY + Math.random() * (maxY - minY);
 
-        return new Enemy(x, y, type);
+        return Math.random() < 0.55 ? new CatEnemy(x, y) : new BreadEnemy(x, y);
     }
 }
