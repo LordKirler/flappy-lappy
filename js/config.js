@@ -48,24 +48,24 @@ export const CONFIG = {
         CORRIDOR: {
             MIN_LENGTH: 220,
             MAX_LENGTH: 360,
-            THICKNESS: 34,
+            THICKNESS: 22,
             GAP: 162,
             MIN_CENTER_Y: 170,
         },
 
         BARRICADE: {
-            BLOCK_WIDTH: 68,
+            BLOCK_WIDTH: 52,
             BLOCK_HEIGHT: 92,
             STEP_X: 115,
         },
 
         FENCE_STYLE: {
-            PLANK_MIN_H: 22,
-            PLANK_MAX_H: 38,
-            NAIL_CHANCE: 0.85,
-            KNOT_CHANCE: 0.55,
-            MOSS_CHANCE: 0.45,
-            PICKET_CHANCE: 0.5,
+            PLANK_MIN_H: 14,
+            PLANK_MAX_H: 22,
+            NAIL_CHANCE: 0.45,
+            KNOT_CHANCE: 0.22,
+            MOSS_CHANCE: 0.35,
+            PICKET_CHANCE: 0,
         },
 
         // Веса паттернов (можно менять на лету под баланс)
