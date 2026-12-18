@@ -2,10 +2,6 @@ import { CONFIG } from "../config.js";
 import { createRng, pickFenceTheme } from "./fenceThemes.js";
 import { FenceRenderer } from "./fenceRenderer.js";
 
-/**
- * Препятствие нового типа: поддерживает классические заборы,
- * горизонтальные коридоры, ступенчатые баррикады, расщеплённые ворота и частокол.
- */
 export class Obstacle {
     constructor({
         x,
@@ -34,6 +30,81 @@ export class Obstacle {
         this.blocks = this.#buildBlocks();
     }
 
+    #createPost({ x, y, width, height, capSide = null, pickets = false }) {
+        return {
+            x,
+            y,
+            width,
+            height,
+            orientation: "vertical",
+            pickets,
+            capSide,
+        };
+    }
+
+    #attachPostsToHorizontal(
+        blocks,
+        horizontalBlock,
+        {
+            postWidth = 22,
+            topY = null,
+            bottomY = null,
+            includeCenterPost = false,
+            pickets = false,
+        } = {},
+    ) {
+        const spanTop = topY ?? horizontalBlock.y;
+        const spanBottom =
+            bottomY ?? horizontalBlock.y + horizontalBlock.height;
+        const spanHeight = Math.max(
+            horizontalBlock.height,
+            spanBottom - spanTop,
+        );
+
+        const clampedPostWidth = Math.min(
+            postWidth,
+            horizontalBlock.width * 0.5,
+        );
+        const leftX = horizontalBlock.x;
+        const rightX =
+            horizontalBlock.x + horizontalBlock.width - clampedPostWidth;
+
+        blocks.push(
+            this.#createPost({
+                x: leftX,
+                y: spanTop,
+                width: clampedPostWidth,
+                height: spanHeight,
+                pickets,
+            }),
+            this.#createPost({
+                x: rightX,
+                y: spanTop,
+                width: clampedPostWidth,
+                height: spanHeight,
+                pickets,
+            }),
+        );
+
+        if (
+            includeCenterPost &&
+            horizontalBlock.width >= clampedPostWidth * 5
+        ) {
+            const centerX =
+                horizontalBlock.x +
+                (horizontalBlock.width - clampedPostWidth) * 0.5;
+            blocks.push(
+                this.#createPost({
+                    x: centerX,
+                    y: spanTop,
+                    width: clampedPostWidth,
+                    height: spanHeight,
+                    pickets,
+                }),
+            );
+        }
+    }
+
     #buildBlocks() {
         const blocks = [];
         const halfGap = this.gap / 2;
@@ -45,29 +116,92 @@ export class Obstacle {
 
         switch (this.pattern) {
             case "horizontal_corridor": {
-                const t = CONFIG.OBSTACLES.CORRIDOR.THICKNESS;
-                const corrGap = CONFIG.OBSTACLES.CORRIDOR.GAP;
-                const upperY = Math.max(24, this.gapY - corrGap / 2 - t);
-                const lowerY = Math.min(
-                    this.canvasHeight - t - 12,
-                    this.gapY + corrGap / 2,
+                const {
+                    THICKNESS: t,
+                    GAP: corrGap,
+                    MIN_CENTER_Y,
+                } = CONFIG.OBSTACLES.CORRIDOR;
+                const minSealH = 28;
+                const requestedGap = Number.isFinite(this.gap)
+                    ? this.gap
+                    : corrGap;
+                const maxAllowedGap = Math.max(
+                    96,
+                    this.canvasHeight - (minSealH + t) * 2,
                 );
+                const safeCorrGap = Math.min(
+                    maxAllowedGap,
+                    Math.max(96, requestedGap),
+                );
+                this.gap = safeCorrGap;
 
-                // Верхняя и нижняя горизонтальные балки коридора
-                blocks.push({
+                const minCenter = Math.max(
+                    MIN_CENTER_Y ?? 120,
+                    minSealH + t + safeCorrGap / 2,
+                );
+                const maxCenter = Math.max(
+                    minCenter,
+                    this.canvasHeight - (minSealH + t + safeCorrGap / 2),
+                );
+                const centerY = Math.min(
+                    maxCenter,
+                    Math.max(minCenter, this.gapY),
+                );
+                this.gapY = centerY;
+
+                const upperY = Math.round(centerY - safeCorrGap / 2 - t);
+                const lowerY = Math.round(centerY + safeCorrGap / 2);
+                const postWidth = Math.min(28, Math.max(18, t));
+
+                if (upperY > 0) {
+                    blocks.push({
+                        x: 0,
+                        y: 0,
+                        width: this.width,
+                        height: upperY,
+                        orientation: "vertical",
+                        pickets: usePickets,
+                        capSide: "bottom",
+                    });
+                }
+
+                const lowerSealY = lowerY + t;
+                const lowerSealH = Math.max(0, this.canvasHeight - lowerSealY);
+                if (lowerSealH > 0) {
+                    blocks.push({
+                        x: 0,
+                        y: lowerSealY,
+                        width: this.width,
+                        height: lowerSealH,
+                        orientation: "vertical",
+                        pickets: usePickets,
+                        capSide: "top",
+                    });
+                }
+
+                const upperBeam = {
                     x: 0,
                     y: upperY,
                     width: this.width,
                     height: t,
                     orientation: "horizontal",
                     pickets: false,
-                });
-                blocks.push({
+                };
+                const lowerBeam = {
                     x: 0,
                     y: lowerY,
                     width: this.width,
                     height: t,
                     orientation: "horizontal",
+                    pickets: false,
+                };
+                blocks.push(upperBeam, lowerBeam);
+
+                this.#attachPostsToHorizontal(blocks, upperBeam, {
+                    postWidth,
+                    topY: Math.max(0, upperY - 6),
+                    bottomY: Math.min(this.canvasHeight, lowerSealY + 6),
+                    includeCenterPost: false,
                     pickets: false,
                 });
                 break;
@@ -77,17 +211,17 @@ export class Obstacle {
                 const { BLOCK_WIDTH, BLOCK_HEIGHT, STEP_X } =
                     CONFIG.OBSTACLES.BARRICADE;
                 if (topH > 0) {
-                    blocks.push({
-                        x: 0,
-                        y: 0,
-                        width: BLOCK_WIDTH,
-                        height: topH,
-                        orientation: "vertical",
-                        pickets: usePickets,
-                        capSide: "bottom",
-                    });
+                    blocks.push(
+                        this.#createPost({
+                            x: 0,
+                            y: 0,
+                            width: BLOCK_WIDTH,
+                            height: topH,
+                            pickets: usePickets,
+                            capSide: "bottom",
+                        }),
+                    );
                 }
-                // Смещённый центральный/нижний заборный щит
                 const midY =
                     this.rng() > 0.5
                         ? Math.max(30, this.gapY - BLOCK_HEIGHT * 0.5)
@@ -95,24 +229,29 @@ export class Obstacle {
                               this.canvasHeight - BLOCK_HEIGHT - 20,
                               this.gapY + 12,
                           );
-                blocks.push({
-                    x: STEP_X,
-                    y: midY,
-                    width: BLOCK_WIDTH,
-                    height: Math.min(BLOCK_HEIGHT, this.canvasHeight - midY),
-                    orientation: "vertical",
-                    pickets: false,
-                });
-                if (bottomH > 0) {
-                    blocks.push({
-                        x: STEP_X * 1.6,
-                        y: bottomY,
+                blocks.push(
+                    this.#createPost({
+                        x: STEP_X,
+                        y: midY,
                         width: BLOCK_WIDTH,
-                        height: bottomH,
-                        orientation: "vertical",
-                        pickets: usePickets,
-                        capSide: "top",
-                    });
+                        height: Math.min(
+                            BLOCK_HEIGHT,
+                            this.canvasHeight - midY,
+                        ),
+                        pickets: false,
+                    }),
+                );
+                if (bottomH > 0) {
+                    blocks.push(
+                        this.#createPost({
+                            x: STEP_X * 1.6,
+                            y: bottomY,
+                            width: BLOCK_WIDTH,
+                            height: bottomH,
+                            pickets: usePickets,
+                            capSide: "top",
+                        }),
+                    );
                 }
                 this.width = STEP_X * 1.6 + BLOCK_WIDTH;
                 break;
@@ -120,6 +259,10 @@ export class Obstacle {
 
             case "split_gate": {
                 const barH = 26;
+                const postWidth = Math.min(
+                    26,
+                    Math.max(16, Math.round(this.width * 0.24)),
+                );
                 const upperClearance = Math.max(76, this.gap * 0.46);
                 const lowerClearance = Math.max(76, this.gap * 0.46);
 
@@ -132,45 +275,60 @@ export class Obstacle {
                     this.gapY + lowerClearance + barH * 0.5,
                 );
 
-                if (upperBlockH > 36) {
-                    blocks.push({
-                        x: 0,
-                        y: 0,
-                        width: this.width,
-                        height: upperBlockH,
-                        orientation: "vertical",
-                        pickets: usePickets,
-                        capSide: "bottom",
-                    });
+                const hasTop = upperBlockH > 36;
+                const hasBottom = this.canvasHeight - lowerBlockY > 36;
+
+                if (hasTop) {
+                    blocks.push(
+                        this.#createPost({
+                            x: 0,
+                            y: 0,
+                            width: this.width,
+                            height: upperBlockH,
+                            pickets: usePickets,
+                            capSide: "bottom",
+                        }),
+                    );
                 }
 
-                // Смещённая перемычка создаёт два читаемых окна вместо одного заблокированного
                 const shift = (this.rng() - 0.5) * 44;
-                blocks.push({
-                    x: -4,
-                    y: Math.max(
-                        upperBlockH + 28,
-                        Math.min(
-                            lowerBlockY - barH - 28,
-                            this.gapY + shift - barH * 0.5,
-                        ),
+                const barY = Math.max(
+                    upperBlockH + 28,
+                    Math.min(
+                        lowerBlockY - barH - 28,
+                        this.gapY + shift - barH * 0.5,
                     ),
-                    width: this.width + 8,
+                );
+                const crossbar = {
+                    x: 0,
+                    y: barY,
+                    width: this.width,
                     height: barH,
                     orientation: "horizontal",
                     pickets: false,
+                };
+                blocks.push(crossbar);
+
+                this.#attachPostsToHorizontal(blocks, crossbar, {
+                    postWidth,
+                    topY: hasTop ? Math.max(0, upperBlockH - 6) : barY,
+                    bottomY: hasBottom
+                        ? Math.min(this.canvasHeight, lowerBlockY + 6)
+                        : barY + barH,
+                    pickets: false,
                 });
 
-                if (this.canvasHeight - lowerBlockY > 36) {
-                    blocks.push({
-                        x: 0,
-                        y: lowerBlockY,
-                        width: this.width,
-                        height: this.canvasHeight - lowerBlockY,
-                        orientation: "vertical",
-                        pickets: usePickets,
-                        capSide: "top",
-                    });
+                if (hasBottom) {
+                    blocks.push(
+                        this.#createPost({
+                            x: 0,
+                            y: lowerBlockY,
+                            width: this.width,
+                            height: this.canvasHeight - lowerBlockY,
+                            pickets: usePickets,
+                            capSide: "top",
+                        }),
+                    );
                 }
                 break;
             }
@@ -179,26 +337,28 @@ export class Obstacle {
             case "classic_fence":
             default: {
                 if (topH > 0) {
-                    blocks.push({
-                        x: 0,
-                        y: 0,
-                        width: this.width,
-                        height: topH,
-                        orientation: "vertical",
-                        pickets: true,
-                        capSide: "bottom",
-                    });
+                    blocks.push(
+                        this.#createPost({
+                            x: 0,
+                            y: 0,
+                            width: this.width,
+                            height: topH,
+                            pickets: true,
+                            capSide: "bottom",
+                        }),
+                    );
                 }
                 if (bottomH > 0) {
-                    blocks.push({
-                        x: 0,
-                        y: bottomY,
-                        width: this.width,
-                        height: bottomH,
-                        orientation: "vertical",
-                        pickets: true,
-                        capSide: "top",
-                    });
+                    blocks.push(
+                        this.#createPost({
+                            x: 0,
+                            y: bottomY,
+                            width: this.width,
+                            height: bottomH,
+                            pickets: true,
+                            capSide: "top",
+                        }),
+                    );
                 }
                 break;
             }
@@ -216,17 +376,28 @@ export class Obstacle {
         return this.x + this.width < -60;
     }
 
+    getGapBounds() {
+        const half = this.gap * 0.5;
+        return {
+            top: this.gapY - half,
+            bottom: this.gapY + half,
+        };
+    }
+
     getTopRect() {
-        const b = this.blocks[0];
-        return b
-            ? { x: this.x + b.x, y: b.y, width: b.width, height: b.height }
+        const { top } = this.getGapBounds();
+        const height = Math.max(0, top);
+        return height > 0
+            ? { x: this.x, y: 0, width: this.width, height }
             : { x: this.x, y: 0, width: 0, height: 0 };
     }
 
     getBottomRect() {
-        const b = this.blocks[1];
-        return b
-            ? { x: this.x + b.x, y: b.y, width: b.width, height: b.height }
+        const { bottom } = this.getGapBounds();
+        const y = Math.min(this.canvasHeight, Math.max(0, bottom));
+        const height = Math.max(0, this.canvasHeight - y);
+        return height > 0
+            ? { x: this.x, y, width: this.width, height }
             : { x: this.x, y: 0, width: 0, height: 0 };
     }
 
@@ -258,7 +429,6 @@ export class Obstacle {
     }
 }
 
-// Сохранённый алиас для импортов вида `import { Pipe } from "./entities/pipe.js"`
 export class Pipe extends Obstacle {
     constructor(x, gapY, canvasHeight, variant = null) {
         super({ x, gapY, canvasHeight, themeId: variant });

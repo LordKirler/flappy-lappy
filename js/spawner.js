@@ -4,7 +4,6 @@ import { CatEnemy } from "./entities/catEnemy.js";
 import { BreadEnemy } from "./entities/breadEnemy.js";
 
 const CHAIN_BLUEPRINTS = {
-    // Плавный змеиный проход с чередованием высоты и длины
     serpent_weave: {
         minScore: 0,
         weight: 1.3,
@@ -39,7 +38,6 @@ const CHAIN_BLUEPRINTS = {
             },
         ],
     },
-    // Восходящая/нисходящая пила с короткими «ступенями»
     sawtooth_climb: {
         minScore: 1,
         weight: 1.15,
@@ -74,7 +72,6 @@ const CHAIN_BLUEPRINTS = {
             },
         ],
     },
-    // Заход в узкий коридор через воронку и выход на ступень
     funnel_chute: {
         minScore: 2,
         weight: 1.0,
@@ -102,7 +99,6 @@ const CHAIN_BLUEPRINTS = {
             },
         ],
     },
-    // «Игольное ушко»: резкий сброс высоты + сдвоенная баррикада + коридор
     needle_gauntlet: {
         minScore: 5,
         weight: 0.85,
@@ -137,7 +133,6 @@ const CHAIN_BLUEPRINTS = {
             },
         ],
     },
-    // Ритмичный маятник: короткие отскоки с постепенным уплотнением
     pendulum_lock: {
         minScore: 7,
         weight: 0.75,
@@ -194,6 +189,7 @@ export class Spawner {
         this.lastObstacleEndX = null;
         this.lastObstacleWidth = 0;
         this.lastPattern = null;
+        this.pendingBridgeSpacing = 1;
         this.chainCounter = 0;
     }
 
@@ -213,10 +209,11 @@ export class Spawner {
         this.lastObstacleEndX = null;
         this.lastObstacleWidth = 0;
         this.lastPattern = null;
+        this.pendingBridgeSpacing = 1;
         this.chainCounter = 0;
     }
 
-    update(dt, spawnX, score = 0, currentSpeed = null) {
+    update(dt, spawnX, score = 0, currentSpeed = null, activeObstacles = []) {
         const spawnedPipes = [];
         const spawnedEnemies = [];
 
@@ -239,7 +236,8 @@ export class Spawner {
 
         this.enemyTimer -= dt * speedFactor;
         if (this.enemyTimer <= 0) {
-            spawnedEnemies.push(this.#createEnemy(spawnX, spawnedPipes));
+            const candidates = [...activeObstacles, ...spawnedPipes];
+            spawnedEnemies.push(this.#createEnemy(spawnX, candidates));
             this.enemyTimer = CONFIG.ENEMY?.SPAWN_INTERVAL ?? 2.3;
         }
 
@@ -250,25 +248,26 @@ export class Spawner {
         if (this.lastObstacleEndX === null) return true;
 
         const currentNode = this.queue[0];
-        const spacingScale = currentNode?.spacing ?? 1;
+        const spacingScale =
+            (currentNode?.spacing ?? 1) * this.pendingBridgeSpacing;
         const difficultyTighten = Math.max(
-            0.76,
-            1 - Math.min(score, 40) * 0.005,
+            0.85,
+            1 - Math.min(score, 40) * 0.004,
         );
 
-        const baseClearance = CONFIG.OBSTACLES?.MIN_CLEARANCE_X ?? 165;
+        const baseClearance = CONFIG.OBSTACLES?.MIN_CLEARANCE_X ?? 170;
         const speedBonus = (speed - 190) * 0.32;
         const prevCorridorPenalty =
             this.lastPattern === "horizontal_corridor" ? 45 : 0;
 
+        const minFloor = Math.max(135, baseClearance * 0.8);
         const requiredGapX = Math.max(
-            125,
+            minFloor,
             (baseClearance + speedBonus + prevCorridorPenalty) *
                 spacingScale *
                 difficultyTighten,
         );
 
-        // Сдвигаем виртуальный конец предыдущего препятствия на величину зазора
         return spawnX - this.lastObstacleEndX >= requiredGapX;
     }
 
@@ -318,7 +317,6 @@ export class Spawner {
         const flipVertical = Math.random() < 0.45;
         const phaseShift = (Math.random() - 0.5) * 0.1;
 
-        // На высоких счётах иногда добавляем «мостик» между цепочками
         const nodes = rawNodes.map((n, idx) => {
             const baseY = n.y ?? 0.5;
             const mirroredY = flipVertical ? 1 - baseY : baseY;
@@ -357,7 +355,6 @@ export class Spawner {
         let y = Math.min(maxY, Math.max(minY, targetY));
         if (this.lastGapY === null) return y;
 
-        // Оценка вертикальной досягаемости за время пролёта между препятствиями
         const travelTime = Math.max(0.25, distancePx / speed);
         const jumpImpulse = Math.abs(CONFIG.SQUIRREL?.JUMP_FORCE ?? 430);
         const gravity = CONFIG.SQUIRREL?.GRAVITY ?? 1450;
@@ -380,6 +377,8 @@ export class Spawner {
         }
 
         const node = this.queue.shift();
+        this.pendingBridgeSpacing = node.isBridge ? 1.25 : 1;
+
         const playableHeight = Math.max(
             240,
             this.worldHeight - this.groundHeight,
@@ -393,13 +392,13 @@ export class Spawner {
         );
         const baseGap = (MIN + Math.random() * (MAX - MIN)) * difficultyFactor;
 
-        // Компенсируем резкие перепады высоты чуть более широким окном
         const distancePx =
             this.lastObstacleEndX === null
                 ? 220
                 : Math.max(120, spawnX - this.lastObstacleEndX);
 
-        const rawGap = baseGap * node.gap;
+        const bridgeBonus = node.isBridge ? 1.08 : 1;
+        const rawGap = baseGap * node.gap * bridgeBonus;
         const gapSize = Math.max(
             CONFIG.SQUIRREL.HEIGHT * 3.1,
             Math.min(MAX * 1.15, rawGap),
@@ -426,14 +425,14 @@ export class Spawner {
             corridorLength,
         });
 
-        this.lastGapY = gapY;
-        this.lastGapSize = gapSize;
+        this.lastGapY = obstacle.gapY;
+        this.lastGapSize = obstacle.gap;
         this.lastPattern = pattern;
 
         return obstacle;
     }
 
-    #createEnemy(x, spawnedPipes = []) {
+    #createEnemy(x, obstacles = []) {
         const minY = 90;
         const maxY = Math.max(
             minY + 40,
@@ -441,15 +440,29 @@ export class Spawner {
         );
         let y = minY + Math.random() * (maxY - minY);
 
-        const refObs = spawnedPipes[spawnedPipes.length - 1];
-        if (refObs && Math.abs(y - refObs.gapY) < refObs.gap * 0.45) {
-            y = refObs.gapY < playableMid(maxY) ? maxY - 16 : minY + 16;
+        const clearanceX = CONFIG.ENEMY?.SPAWN_CLEARANCE_X ?? 90;
+        const overlappingObs = obstacles.find(
+            (obs) =>
+                obs &&
+                x + clearanceX >= obs.x &&
+                x - clearanceX <= obs.x + obs.width,
+        );
+
+        if (overlappingObs) {
+            const halfGap = (overlappingObs.gap ?? 160) * 0.5;
+            const gapTop = overlappingObs.gapY - halfGap;
+            const gapBottom = overlappingObs.gapY + halfGap;
+
+            if (y > gapTop && y < gapBottom) {
+                const mid = playableMid(minY, maxY);
+                y = overlappingObs.gapY < mid ? maxY - 16 : minY + 16;
+            }
         }
 
         return Math.random() < 0.55 ? new CatEnemy(x, y) : new BreadEnemy(x, y);
     }
 }
 
-function playableMid(maxY) {
-    return maxY * 0.5;
+function playableMid(minY, maxY) {
+    return (minY + maxY) * 0.5;
 }

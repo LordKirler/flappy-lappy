@@ -23,7 +23,6 @@ export const CONFIG = {
         SHOOT_COOLDOWN: 0.28,
     },
 
-    // Сохранённые ключи для обратной совместимости
     PIPE: {
         WIDTH: 74,
         GAP: 185,
@@ -32,14 +31,12 @@ export const CONFIG = {
         MIN_TOP_HEIGHT: 70,
     },
 
-    // Новое централизованное управление стенами, заборами и коридорами
     OBSTACLES: {
         SPAWN_INTERVAL: 1.85,
-        MIN_CLEARANCE_X: 170, // минимальная горизонтальная дистанция между препятствиями
+        MIN_CLEARANCE_X: 170,
         HITBOX_INSET_X: 4,
         HITBOX_INSET_Y: 3,
 
-        // Максимальный перепад центра окна между соседними препятствиями
         MAX_STEP_Y: 165,
 
         GAP: {
@@ -52,7 +49,7 @@ export const CONFIG = {
             MIN_LENGTH: 220,
             MAX_LENGTH: 360,
             THICKNESS: 22,
-            GAP: 162,
+            GAP: 172,
             MIN_CENTER_Y: 170,
         },
 
@@ -71,7 +68,6 @@ export const CONFIG = {
             PICKET_CHANCE: 0,
         },
 
-        // Веса паттернов (можно менять на лету под баланс)
         PATTERN_WEIGHTS: {
             classic_fence: 0.3,
             horizontal_corridor: 0.24,
@@ -80,7 +76,6 @@ export const CONFIG = {
             picket_wall: 0.14,
         },
 
-        // Ограничение: принудительно разрешить сложные паттерны после N очков
         UNLOCK_SCORE: {
             horizontal_corridor: 2,
             staggered_barricade: 4,
@@ -88,7 +83,6 @@ export const CONFIG = {
             picket_wall: 1,
         },
 
-        // Цепочки препятствий: y — доля playableHeight (0..1), gapScale и intervalScale — множители
         CHAINS: {
             staircase_up: {
                 unlockScore: 1,
@@ -185,6 +179,7 @@ export const CONFIG = {
 
     ENEMY: {
         SPAWN_INTERVAL: 2.3,
+        SPAWN_CLEARANCE_X: 90,
         CAT: {
             WIDTH: 44,
             HEIGHT: 38,
