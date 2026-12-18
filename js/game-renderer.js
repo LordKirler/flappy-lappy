@@ -1,5 +1,23 @@
 import { CONFIG } from "./config.js";
 
+const TILE_WIDTH = 240;
+
+function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function rand() {
+        a |= 0;
+        a = (a + 0x6d2b79f5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+function snapToDevicePixel(value, scale) {
+    const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
+    return Math.round(value * safeScale) / safeScale;
+}
+
 export class Particle {
     constructor(x, y, color) {
         this.x = x;
@@ -36,10 +54,278 @@ export class Particle {
 export class GameRenderer {
     constructor(ctx) {
         this.ctx = ctx;
+        this._groundTile = null;
+        this._groundTileHeight = 0;
     }
 
     setContext(ctx) {
         this.ctx = ctx;
+    }
+
+    _buildGroundTile(groundHeight) {
+        if (typeof document === "undefined") return null;
+
+        const canvas = document.createElement("canvas");
+        canvas.width = TILE_WIDTH;
+        canvas.height = groundHeight + 12; // небольшой запас для выступающих травинок
+        const g = canvas.getContext("2d");
+        if (!g) return null;
+
+        const rand = mulberry32(48151623);
+        const topOffset = 12;
+        const grassHeight = Math.min(26, Math.max(18, groundHeight * 0.26));
+        const soilY = topOffset + grassHeight - 4;
+        const soilHeight = canvas.height - soilY;
+
+        // 1. Глубокая почва с градиентом
+        const soilGrad = g.createLinearGradient(0, soilY, 0, canvas.height);
+        soilGrad.addColorStop(0, "#A15822");
+        soilGrad.addColorStop(0.45, "#854418");
+        soilGrad.addColorStop(1, "#5A2C0E");
+        g.fillStyle = soilGrad;
+        g.fillRect(0, soilY, TILE_WIDTH, soilHeight);
+
+        // 2. Волнистый нижний пласт земли (бесшовный по синусоиде)
+        const subLayerY = soilY + soilHeight * 0.56;
+        g.beginPath();
+        g.moveTo(0, canvas.height);
+        for (let x = 0; x <= TILE_WIDTH; x += 6) {
+            const wave =
+                Math.sin((x / TILE_WIDTH) * Math.PI * 4) * 4 +
+                Math.cos((x / TILE_WIDTH) * Math.PI * 2) * 2.5;
+            g.lineTo(x, subLayerY + wave);
+        }
+        g.lineTo(TILE_WIDTH, canvas.height);
+        g.closePath();
+        g.fillStyle = "rgba(42, 18, 6, 0.34)";
+        g.fill();
+
+        // 3. Тонкие корешки под дёрном
+        g.strokeStyle = "rgba(235, 198, 152, 0.22)";
+        g.lineWidth = 1.25;
+        for (let i = 0; i < 10; i++) {
+            const startX = rand() * TILE_WIDTH;
+            const startY = soilY + 2 + rand() * 8;
+            const len = 14 + rand() * 22;
+            const dir = rand() > 0.5 ? 1 : -1;
+
+            for (const offset of [-TILE_WIDTH, 0, TILE_WIDTH]) {
+                g.beginPath();
+                g.moveTo(startX + offset, startY);
+                g.quadraticCurveTo(
+                    startX + offset + dir * 7,
+                    startY + len * 0.55,
+                    startX + offset + dir * 3,
+                    startY + len,
+                );
+                g.stroke();
+            }
+        }
+
+        // 4. Галька и комки земли с объёмом (с обёрткой по краям тайла)
+        for (let i = 0; i < 26; i++) {
+            const rx = rand() * TILE_WIDTH;
+            const ry = soilY + 8 + rand() * Math.max(8, soilHeight - 18);
+            const w = 4 + rand() * 9;
+            const h = 2.5 + rand() * 5;
+            const rot = (rand() - 0.5) * 0.5;
+            const tone = rand();
+
+            for (const offset of [-TILE_WIDTH, 0, TILE_WIDTH]) {
+                g.save();
+                g.translate(rx + offset, ry);
+                g.rotate(rot);
+
+                g.fillStyle = "rgba(32, 14, 4, 0.35)";
+                g.beginPath();
+                g.ellipse(0, 1.8, w * 0.55, h * 0.52, 0, 0, Math.PI * 2);
+                g.fill();
+
+                g.fillStyle =
+                    tone > 0.65
+                        ? "#C89D7C"
+                        : tone > 0.3
+                          ? "#7A4624"
+                          : "#9E6337";
+                g.beginPath();
+                g.ellipse(0, 0, w * 0.52, h * 0.48, 0, 0, Math.PI * 2);
+                g.fill();
+
+                g.fillStyle = "rgba(255, 245, 230, 0.25)";
+                g.beginPath();
+                g.ellipse(
+                    -w * 0.1,
+                    -h * 0.18,
+                    w * 0.25,
+                    h * 0.15,
+                    0,
+                    0,
+                    Math.PI * 2,
+                );
+                g.fill();
+                g.restore();
+            }
+        }
+
+        // 5. Тёплая тень от дёрна на почве
+        const edgeShadow = g.createLinearGradient(0, soilY - 2, 0, soilY + 14);
+        edgeShadow.addColorStop(0, "rgba(26, 46, 5, 0.55)");
+        edgeShadow.addColorStop(1, "rgba(26, 46, 5, 0)");
+        g.fillStyle = edgeShadow;
+        g.fillRect(0, soilY - 2, TILE_WIDTH, 16);
+
+        // 6. Основная полоса травы / дёрна
+        const grassGrad = g.createLinearGradient(
+            0,
+            topOffset,
+            0,
+            topOffset + grassHeight,
+        );
+        grassGrad.addColorStop(0, "#A3E635");
+        grassGrad.addColorStop(0.55, "#65A30D");
+        grassGrad.addColorStop(1, "#3F6212");
+        g.fillStyle = grassGrad;
+        g.beginPath();
+        g.moveTo(0, topOffset + grassHeight);
+        for (let x = 0; x <= TILE_WIDTH; x += 12) {
+            const bump = Math.sin((x / TILE_WIDTH) * Math.PI * 10) * 2.2;
+            g.lineTo(x, topOffset + bump);
+        }
+        g.lineTo(TILE_WIDTH, topOffset + grassHeight);
+        g.closePath();
+        g.fill();
+
+        // 7. Диагональные ленты оттенков внутри дёрна
+        g.save();
+        g.beginPath();
+        g.rect(0, topOffset, TILE_WIDTH, grassHeight - 2);
+        g.clip();
+        g.fillStyle = "rgba(217, 249, 157, 0.22)";
+        for (let x = -48; x < TILE_WIDTH + 48; x += 48) {
+            g.beginPath();
+            g.moveTo(x, topOffset);
+            g.lineTo(x + 18, topOffset);
+            g.lineTo(x + 6, topOffset + grassHeight);
+            g.lineTo(x - 12, topOffset + grassHeight);
+            g.closePath();
+            g.fill();
+        }
+        g.restore();
+
+        // 8. Яркий верхний кант травы
+        g.strokeStyle = "#ECFCCB";
+        g.lineWidth = 2;
+        g.beginPath();
+        for (let x = 0; x <= TILE_WIDTH; x += 12) {
+            const bump = Math.sin((x / TILE_WIDTH) * Math.PI * 10) * 2.2;
+            if (x === 0) g.moveTo(x, topOffset + bump + 1);
+            else g.lineTo(x, topOffset + bump + 1);
+        }
+        g.stroke();
+
+        // 9. Торчащие травинки (с обёрткой по краям тайла)
+        for (let i = 0; i < 34; i++) {
+            const bx = rand() * TILE_WIDTH;
+            const bladeH = 5 + rand() * 7;
+            const lean = (rand() - 0.5) * 7;
+            const isLight = rand() > 0.45;
+
+            for (const offset of [-TILE_WIDTH, 0, TILE_WIDTH]) {
+                g.strokeStyle = isLight ? "#BEF264" : "#4D7C0F";
+                g.lineWidth = 1.8;
+                g.lineCap = "round";
+                g.beginPath();
+                g.moveTo(bx + offset, topOffset + 2);
+                g.quadraticCurveTo(
+                    bx + offset + lean * 0.5,
+                    topOffset - bladeH * 0.6,
+                    bx + offset + lean,
+                    topOffset - bladeH,
+                );
+                g.stroke();
+            }
+        }
+
+        // Несколько мелких цветочков на траве (с обёрткой по краям тайла)
+        const flowerColors = ["#FEF08A", "#FFFFFF", "#FDE047"];
+        for (let i = 0; i < 4; i++) {
+            const fx = rand() * TILE_WIDTH;
+            const fy = topOffset + 5 + rand() * 6;
+            g.fillStyle = flowerColors[i % flowerColors.length];
+            for (const offset of [-TILE_WIDTH, 0, TILE_WIDTH]) {
+                g.beginPath();
+                g.arc(fx + offset, fy, 2.2, 0, Math.PI * 2);
+                g.fill();
+            }
+        }
+
+        return canvas;
+    }
+
+    drawGround(ctx, width, height, groundHeight, groundScroll) {
+        const groundY = height - groundHeight;
+
+        if (!this._groundTile || this._groundTileHeight !== groundHeight) {
+            this._groundTile = this._buildGroundTile(groundHeight);
+            this._groundTileHeight = groundHeight;
+        }
+
+        // Контактная тень от земли вверх в небо
+        const skyShadow = ctx.createLinearGradient(
+            0,
+            groundY - 14,
+            0,
+            groundY + 2,
+        );
+        skyShadow.addColorStop(0, "rgba(15, 23, 42, 0)");
+        skyShadow.addColorStop(1, "rgba(15, 23, 42, 0.16)");
+        ctx.fillStyle = skyShadow;
+        ctx.fillRect(0, groundY - 14, width, 16);
+
+        if (this._groundTile) {
+            const transform =
+                typeof ctx.getTransform === "function"
+                    ? ctx.getTransform()
+                    : null;
+            const scaleX = transform?.a || 1;
+            const scaleY = transform?.d || 1;
+
+            const safeScroll = Number.isFinite(groundScroll) ? groundScroll : 0;
+            const scrollMod =
+                ((safeScroll % TILE_WIDTH) + TILE_WIDTH) % TILE_WIDTH;
+            const drawTop = snapToDevicePixel(groundY - 12, scaleY);
+            const tileH = this._groundTile.height;
+            const tileCount = Math.ceil((width + TILE_WIDTH) / TILE_WIDTH) + 1;
+
+            ctx.save();
+            ctx.imageSmoothingEnabled = false;
+            for (let i = 0; i < tileCount; i++) {
+                const rawX = -scrollMod + i * TILE_WIDTH;
+                const x = snapToDevicePixel(rawX, scaleX);
+                if (x >= width) break;
+                ctx.drawImage(this._groundTile, x, drawTop, TILE_WIDTH, tileH);
+            }
+            ctx.restore();
+        } else {
+            const fallbackGrad = ctx.createLinearGradient(
+                0,
+                groundY,
+                0,
+                height,
+            );
+            fallbackGrad.addColorStop(0, "#65A30D");
+            fallbackGrad.addColorStop(0.25, "#854418");
+            fallbackGrad.addColorStop(1, "#5A2C0E");
+            ctx.fillStyle = fallbackGrad;
+            ctx.fillRect(0, groundY, width, groundHeight);
+        }
+
+        // Лёгкое затемнение у самого низа экрана для глубины
+        const bottomFade = ctx.createLinearGradient(0, height - 18, 0, height);
+        bottomFade.addColorStop(0, "rgba(0, 0, 0, 0)");
+        bottomFade.addColorStop(1, "rgba(0, 0, 0, 0.28)");
+        ctx.fillStyle = bottomFade;
+        ctx.fillRect(0, height - 18, width, 18);
     }
 
     drawBackground(width, height, groundScroll, cloudManager) {
@@ -61,23 +347,7 @@ export class GameRenderer {
 
         cloudManager.draw(ctx);
 
-        const groundY = height - groundHeight;
-        ctx.fillStyle = "#84CC16";
-        ctx.fillRect(0, groundY, width, 18);
-
-        ctx.fillStyle = "#B45309";
-        ctx.fillRect(0, groundY + 18, width, groundHeight - 18);
-
-        ctx.fillStyle = "#65A30D";
-        for (let x = -groundScroll; x < width + 48; x += 48) {
-            ctx.beginPath();
-            ctx.moveTo(x, groundY);
-            ctx.lineTo(x + 20, groundY);
-            ctx.lineTo(x + 8, groundY + 18);
-            ctx.lineTo(x - 12, groundY + 18);
-            ctx.closePath();
-            ctx.fill();
-        }
+        this.drawGround(ctx, width, height, groundHeight, groundScroll);
     }
 
     drawFrame(state) {

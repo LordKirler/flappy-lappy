@@ -16,6 +16,9 @@ const STATE = {
     GAMEOVER: "GAMEOVER",
 };
 
+const GROUND_TILE_WIDTH = 240;
+const GROUND_WRAP_PERIOD = GROUND_TILE_WIDTH * 1000;
+
 function rectsOverlap(a, b) {
     return (
         a.x < b.x + b.width &&
@@ -297,12 +300,18 @@ export class FlappyLappyGame {
         );
     }
 
+    _advanceGroundScroll(delta) {
+        this.groundScroll += delta;
+        if (this.groundScroll >= GROUND_WRAP_PERIOD) {
+            this.groundScroll %= GROUND_TILE_WIDTH;
+        }
+    }
+
     _update(dt) {
         const groundHeight = CONFIG.WORLD?.GROUND_HEIGHT ?? 90;
 
         if (this.state === STATE.MENU) {
-            this.groundScroll =
-                (this.groundScroll + this.worldSpeed * 0.6 * dt) % 48;
+            this._advanceGroundScroll(this.worldSpeed * 0.6 * dt);
             this.cloudManager.update(dt, this.worldSpeed * 0.6);
             this.squirrel.y =
                 this.height * 0.45 + Math.sin(performance.now() * 0.004) * 10;
@@ -314,7 +323,7 @@ export class FlappyLappyGame {
         const maxSpeed = CONFIG.WORLD?.MAX_SPEED ?? 340;
         const baseSpeed = CONFIG.WORLD?.BASE_SPEED ?? 190;
         this.worldSpeed = Math.min(maxSpeed, baseSpeed + this.score * 2.5);
-        this.groundScroll = (this.groundScroll + this.worldSpeed * dt) % 48;
+        this._advanceGroundScroll(this.worldSpeed * dt);
         this.cloudManager.update(dt, this.worldSpeed);
 
         if (this.invulnTimer > 0) {
