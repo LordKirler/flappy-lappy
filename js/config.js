@@ -39,6 +39,9 @@ export const CONFIG = {
         HITBOX_INSET_X: 4,
         HITBOX_INSET_Y: 3,
 
+        // Максимальный перепад центра окна между соседними препятствиями
+        MAX_STEP_Y: 165,
+
         GAP: {
             MIN: 168,
             MAX: 205,
@@ -83,6 +86,95 @@ export const CONFIG = {
             staggered_barricade: 4,
             split_gate: 6,
             picket_wall: 1,
+        },
+
+        // Цепочки препятствий: y — доля playableHeight (0..1), gapScale и intervalScale — множители
+        CHAINS: {
+            staircase_up: {
+                unlockScore: 1,
+                weight: 0.22,
+                steps: [
+                    { pattern: "classic_fence", y: 0.68, gapScale: 1.02 },
+                    { pattern: "picket_wall", y: 0.5, gapScale: 0.98 },
+                    { pattern: "classic_fence", y: 0.32, gapScale: 0.96 },
+                ],
+            },
+            staircase_down: {
+                unlockScore: 1,
+                weight: 0.2,
+                steps: [
+                    { pattern: "classic_fence", y: 0.3, gapScale: 1.02 },
+                    { pattern: "picket_wall", y: 0.49, gapScale: 0.98 },
+                    { pattern: "staggered_barricade", y: 0.68, gapScale: 0.96 },
+                ],
+            },
+            wave_slalom: {
+                unlockScore: 3,
+                weight: 0.2,
+                steps: [
+                    { pattern: "picket_wall", y: 0.34, gapScale: 1.0 },
+                    { pattern: "classic_fence", y: 0.66, gapScale: 0.97 },
+                    { pattern: "picket_wall", y: 0.36, gapScale: 0.95 },
+                    { pattern: "classic_fence", y: 0.62, gapScale: 1.0 },
+                ],
+            },
+            corridor_funnel: {
+                unlockScore: 4,
+                weight: 0.16,
+                steps: [
+                    {
+                        pattern: "split_gate",
+                        y: 0.5,
+                        gapScale: 1.08,
+                        intervalScale: 0.85,
+                    },
+                    {
+                        pattern: "horizontal_corridor",
+                        y: 0.48,
+                        gapScale: 1.0,
+                        intervalScale: 1.15,
+                    },
+                    {
+                        pattern: "staggered_barricade",
+                        y: 0.56,
+                        gapScale: 0.95,
+                        intervalScale: 1.05,
+                    },
+                ],
+            },
+            feint_gate: {
+                unlockScore: 6,
+                weight: 0.12,
+                steps: [
+                    { pattern: "classic_fence", y: 0.28, gapScale: 0.98 },
+                    { pattern: "split_gate", y: 0.68, gapScale: 0.94 },
+                    { pattern: "classic_fence", y: 0.46, gapScale: 1.02 },
+                ],
+            },
+            barricade_gauntlet: {
+                unlockScore: 8,
+                weight: 0.1,
+                steps: [
+                    {
+                        pattern: "staggered_barricade",
+                        y: 0.38,
+                        gapScale: 0.94,
+                        intervalScale: 0.92,
+                    },
+                    {
+                        pattern: "split_gate",
+                        y: 0.62,
+                        gapScale: 0.92,
+                        intervalScale: 0.92,
+                    },
+                    {
+                        pattern: "horizontal_corridor",
+                        y: 0.5,
+                        gapScale: 0.96,
+                        intervalScale: 1.15,
+                    },
+                ],
+            },
         },
     },
 
