@@ -1,6 +1,6 @@
 import { CONFIG } from "./config.js";
 import { InputHandler } from "./input.js";
-import { Squirrel } from "./entities/goose.js";
+import { Squirrel } from "./entities/squirrel.js";
 import { Apple } from "./entities/apple.js";
 import { CloudManager } from "./entities/cloud.js";
 import { Spawner } from "./spawner.js";
