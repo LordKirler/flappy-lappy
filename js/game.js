@@ -7,6 +7,7 @@ import { Spawner } from "./spawner.js";
 import { SoundManager } from "./sound.js";
 import { UIManager } from "./ui.js";
 import { YandexService } from "./yandex.js";
+import { GameRenderer, Particle } from "./game-renderer.js";
 
 const STATE = {
     MENU: "MENU",
@@ -24,43 +25,11 @@ function rectsOverlap(a, b) {
     );
 }
 
-class Particle {
-    constructor(x, y, color) {
-        this.x = x;
-        this.y = y;
-        const angle = Math.random() * Math.PI * 2;
-        const speed = 60 + Math.random() * 160;
-        this.vx = Math.cos(angle) * speed;
-        this.vy = Math.sin(angle) * speed;
-        this.radius = 3 + Math.random() * 4;
-        this.color = color;
-        this.life = 0.35 + Math.random() * 0.2;
-        this.maxLife = this.life;
-    }
-
-    update(dt) {
-        this.life -= dt;
-        this.x += this.vx * dt;
-        this.y += this.vy * dt;
-        this.vy += 300 * dt;
-    }
-
-    draw(ctx) {
-        if (this.life <= 0) return;
-        ctx.save();
-        ctx.globalAlpha = Math.max(0, this.life / this.maxLife);
-        ctx.fillStyle = this.color;
-        ctx.beginPath();
-        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-    }
-}
-
 export class FlappyLappyGame {
     constructor() {
         this.canvas = document.getElementById("game-canvas");
         this.ctx = this.canvas ? this.canvas.getContext("2d") : null;
+        this.renderer = new GameRenderer(this.ctx);
 
         this.width = CONFIG.WIDTH ?? 480;
         this.height = CONFIG.HEIGHT ?? 800;
@@ -133,6 +102,10 @@ export class FlappyLappyGame {
         this.dpr = Math.min(window.devicePixelRatio || 1, 2);
         this.canvas.width = Math.round(this.width * this.dpr);
         this.canvas.height = Math.round(this.height * this.dpr);
+
+        if (this.renderer) {
+            this.renderer.setContext(this.ctx);
+        }
 
         if (this.spawner) {
             const groundHeight = CONFIG.WORLD?.GROUND_HEIGHT ?? 90;
@@ -281,7 +254,6 @@ export class FlappyLappyGame {
         this.hasUsedRevive = true;
         this.invulnTimer = 1.6;
 
-        // Убираем врагов и препятствия, перекрывающие зону респавна (с учётом длинных коридоров)
         this.enemies = this.enemies.filter((e) => e.x > this.squirrel.x + 180);
         this.pipes = this.pipes.filter((p) => {
             const overlapsSafeZone =
@@ -442,71 +414,20 @@ export class FlappyLappyGame {
         this.particles = this.particles.filter((p) => p.life > 0);
     }
 
-    _drawBackground() {
-        const groundHeight = CONFIG.WORLD?.GROUND_HEIGHT ?? 90;
-
-        const skyGrad = this.ctx.createLinearGradient(
-            0,
-            0,
-            0,
-            this.height - groundHeight,
-        );
-        skyGrad.addColorStop(0, "#38BDF8");
-        skyGrad.addColorStop(1, "#BAE6FD");
-        this.ctx.fillStyle = skyGrad;
-        this.ctx.fillRect(0, 0, this.width, this.height - groundHeight);
-
-        this.cloudManager.draw(this.ctx);
-
-        const groundY = this.height - groundHeight;
-        this.ctx.fillStyle = "#84CC16";
-        this.ctx.fillRect(0, groundY, this.width, 18);
-
-        this.ctx.fillStyle = "#B45309";
-        this.ctx.fillRect(0, groundY + 18, this.width, groundHeight - 18);
-
-        this.ctx.fillStyle = "#65A30D";
-        for (let x = -this.groundScroll; x < this.width + 48; x += 48) {
-            this.ctx.beginPath();
-            this.ctx.moveTo(x, groundY);
-            this.ctx.lineTo(x + 20, groundY);
-            this.ctx.lineTo(x + 8, groundY + 18);
-            this.ctx.lineTo(x - 12, groundY + 18);
-            this.ctx.closePath();
-            this.ctx.fill();
-        }
-    }
-
     _draw() {
-        this.ctx.save();
-        this.ctx.scale(this.dpr, this.dpr);
-
-        this._drawBackground();
-
-        for (const pipe of this.pipes) {
-            pipe.draw(this.ctx);
-        }
-
-        for (const enemy of this.enemies) {
-            enemy.draw(this.ctx);
-        }
-
-        for (const apple of this.apples) {
-            apple.draw(this.ctx);
-        }
-
-        if (
-            this.invulnTimer <= 0 ||
-            Math.floor(this.invulnTimer * 16) % 2 === 0
-        ) {
-            this.squirrel.draw(this.ctx);
-        }
-
-        for (const p of this.particles) {
-            p.draw(this.ctx);
-        }
-
-        this.ctx.restore();
+        this.renderer.drawFrame({
+            width: this.width,
+            height: this.height,
+            dpr: this.dpr,
+            groundScroll: this.groundScroll,
+            cloudManager: this.cloudManager,
+            pipes: this.pipes,
+            enemies: this.enemies,
+            apples: this.apples,
+            squirrel: this.squirrel,
+            particles: this.particles,
+            invulnTimer: this.invulnTimer,
+        });
     }
 
     _loop(timestamp) {
