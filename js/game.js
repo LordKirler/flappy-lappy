@@ -60,10 +60,10 @@ class Particle {
 export class FlappyLappyGame {
     constructor() {
         this.canvas = document.getElementById("game-canvas");
-        this.ctx = this.canvas.getContext("2d");
+        this.ctx = this.canvas ? this.canvas.getContext("2d") : null;
 
-        this.width = 480;
-        this.height = 800;
+        this.width = CONFIG.WIDTH ?? 480;
+        this.height = CONFIG.HEIGHT ?? 800;
         this.dpr = 1;
 
         this.ui = new UIManager();
@@ -84,12 +84,18 @@ export class FlappyLappyGame {
         this.worldSpeed = CONFIG.WORLD?.BASE_SPEED ?? 190;
         this.groundScroll = 0;
         this.lastTime = 0;
+        this.rafId = null;
 
         this.squirrel = new Squirrel(this.width * 0.26, this.height * 0.45);
         this.pipes = [];
         this.apples = [];
         this.enemies = [];
         this.particles = [];
+
+        if (!this.canvas || !this.ctx) {
+            console.error("Canvas #game-canvas not found");
+            return;
+        }
 
         this._resizeCanvas();
         this._bindEvents();
@@ -108,16 +114,17 @@ export class FlappyLappyGame {
         this.ui.renderLeaderboard(entries);
 
         this.ui.showScreen("menu");
-        requestAnimationFrame((t) => this._loop(t));
+        this.rafId = requestAnimationFrame((t) => this._loop(t));
     }
 
     _resizeCanvas() {
+        if (!this.canvas) return;
+
         const rect = this.canvas.getBoundingClientRect();
         const cssWidth = Math.max(320, rect.width || window.innerWidth);
         const cssHeight = Math.max(480, rect.height || window.innerHeight);
 
-        // Фиксируем логическую высоту для стабильной физики, ширину адаптируем под экран
-        this.height = 800;
+        this.height = CONFIG.HEIGHT ?? 800;
         this.width = Math.max(
             360,
             Math.min(900, Math.round((cssWidth / cssHeight) * this.height)),
@@ -206,6 +213,7 @@ export class FlappyLappyGame {
 
         this.ui.updateScore(this.score, this.bestScore);
         this.ui.showScreen("hud");
+        this.lastTime = performance.now();
         this.state = STATE.PLAYING;
         this.yandex.gameplayStart();
     }
@@ -251,7 +259,6 @@ export class FlappyLappyGame {
         const entries = await this.yandex.getLeaderboardEntries(5);
         this.ui.renderLeaderboard(entries);
 
-        // Показываем межстраничную рекламу с учётом кулдауна
         await this.yandex.showInterstitial();
     }
 
@@ -274,13 +281,14 @@ export class FlappyLappyGame {
         this.hasUsedRevive = true;
         this.invulnTimer = 1.6;
 
-        // Убираем ближайших врагов и трубы рядом с белкой, чтобы дать безопасный старт
+        // Убираем врагов и препятствия, перекрывающие зону респавна (с учётом длинных коридоров)
         this.enemies = this.enemies.filter((e) => e.x > this.squirrel.x + 180);
-        this.pipes = this.pipes.filter(
-            (p) =>
-                p.x > this.squirrel.x + 140 ||
-                p.x + p.width < this.squirrel.x - 40,
-        );
+        this.pipes = this.pipes.filter((p) => {
+            const overlapsSafeZone =
+                p.x + p.width > this.squirrel.x - 60 &&
+                p.x < this.squirrel.x + 260;
+            return !overlapsSafeZone;
+        });
 
         this.squirrel.reset(
             this.width * 0.26,
@@ -308,6 +316,15 @@ export class FlappyLappyGame {
         }
     }
 
+    _getObstacleHitboxes(obstacle) {
+        if (typeof obstacle.getHitboxes === "function") {
+            return obstacle.getHitboxes();
+        }
+        return [obstacle.getTopRect(), obstacle.getBottomRect()].filter(
+            (r) => r && r.width > 0 && r.height > 0,
+        );
+    }
+
     _update(dt) {
         const groundHeight = CONFIG.WORLD?.GROUND_HEIGHT ?? 90;
 
@@ -322,7 +339,6 @@ export class FlappyLappyGame {
 
         if (this.state !== STATE.PLAYING) return;
 
-        // Плавный рост скорости с увеличением счёта
         const maxSpeed = CONFIG.WORLD?.MAX_SPEED ?? 340;
         const baseSpeed = CONFIG.WORLD?.BASE_SPEED ?? 190;
         this.worldSpeed = Math.min(maxSpeed, baseSpeed + this.score * 2.5);
@@ -333,10 +349,8 @@ export class FlappyLappyGame {
             this.invulnTimer -= dt;
         }
 
-        // Белка
         this.squirrel.update(dt);
 
-        // Потолок и земля
         if (this.squirrel.y - this.squirrel.height * 0.35 < 0) {
             this.squirrel.y = this.squirrel.height * 0.35;
             this.squirrel.vy = 0;
@@ -352,7 +366,6 @@ export class FlappyLappyGame {
             return;
         }
 
-        // Спавн труб, котов и хлеба
         const { spawnedPipes, spawnedEnemies } = this.spawner.update(
             dt,
             this.width + 40,
@@ -363,21 +376,19 @@ export class FlappyLappyGame {
 
         const squirrelBox = this.squirrel.getHitbox();
 
-        // Обновление труб
         for (const pipe of this.pipes) {
             pipe.update(dt, this.worldSpeed);
 
             if (!pipe.passed && pipe.x + pipe.width < this.squirrel.x) {
                 pipe.passed = true;
-                this._addScore(1);
+                const bonus = pipe.pattern === "horizontal_corridor" ? 2 : 1;
+                this._addScore(bonus);
                 this.sound.playScore();
             }
 
             if (this.invulnTimer <= 0) {
-                if (
-                    rectsOverlap(squirrelBox, pipe.getTopRect()) ||
-                    rectsOverlap(squirrelBox, pipe.getBottomRect())
-                ) {
+                const hitboxes = this._getObstacleHitboxes(pipe);
+                if (hitboxes.some((box) => rectsOverlap(squirrelBox, box))) {
                     this.gameOver();
                     return;
                 }
@@ -385,12 +396,10 @@ export class FlappyLappyGame {
         }
         this.pipes = this.pipes.filter((p) => !p.isOffScreen());
 
-        // Обновление яблок
         for (const apple of this.apples) {
             apple.update(dt);
         }
 
-        // Обновление врагов и попадания яблоками
         for (const enemy of this.enemies) {
             enemy.update(dt, this.worldSpeed);
             const enemyBox = enemy.getHitbox();
@@ -427,7 +436,6 @@ export class FlappyLappyGame {
         this.apples = this.apples.filter((a) => !a.isOffScreen(this.width));
         this.enemies = this.enemies.filter((e) => !e.isOffScreen());
 
-        // Частицы
         for (const p of this.particles) {
             p.update(dt);
         }
@@ -437,7 +445,6 @@ export class FlappyLappyGame {
     _drawBackground() {
         const groundHeight = CONFIG.WORLD?.GROUND_HEIGHT ?? 90;
 
-        // Небо
         const skyGrad = this.ctx.createLinearGradient(
             0,
             0,
@@ -449,10 +456,8 @@ export class FlappyLappyGame {
         this.ctx.fillStyle = skyGrad;
         this.ctx.fillRect(0, 0, this.width, this.height - groundHeight);
 
-        // Облака
         this.cloudManager.draw(this.ctx);
 
-        // Земля
         const groundY = this.height - groundHeight;
         this.ctx.fillStyle = "#84CC16";
         this.ctx.fillRect(0, groundY, this.width, 18);
@@ -460,7 +465,6 @@ export class FlappyLappyGame {
         this.ctx.fillStyle = "#B45309";
         this.ctx.fillRect(0, groundY + 18, this.width, groundHeight - 18);
 
-        // Полосы движения по земле
         this.ctx.fillStyle = "#65A30D";
         for (let x = -this.groundScroll; x < this.width + 48; x += 48) {
             this.ctx.beginPath();
@@ -491,7 +495,6 @@ export class FlappyLappyGame {
             apple.draw(this.ctx);
         }
 
-        // Мигание при неуязвимости (после ревайва или старта)
         if (
             this.invulnTimer <= 0 ||
             Math.floor(this.invulnTimer * 16) % 2 === 0
@@ -511,12 +514,11 @@ export class FlappyLappyGame {
         const rawDt = (timestamp - this.lastTime) / 1000;
         this.lastTime = timestamp;
 
-        // Ограничиваем dt, чтобы при переключении вкладок не было гигантского прыжка
         const dt = Math.min(rawDt, 0.05);
 
         this._update(dt);
         this._draw();
 
-        requestAnimationFrame((t) => this._loop(t));
+        this.rafId = requestAnimationFrame((t) => this._loop(t));
     }
 }

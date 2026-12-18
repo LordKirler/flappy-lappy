@@ -1,263 +1,247 @@
 import { CONFIG } from "../config.js";
+import { createRng, pickFenceTheme } from "./fenceThemes.js";
+import { FenceRenderer } from "./fenceRenderer.js";
 
-const WALL_THEMES = [
-    {
-        id: "monolith",
-        bodyDark: "#1E293B",
-        bodyLight: "#334155",
-        trim: "#F59E0B",
-        glow: "rgba(245, 158, 11, 0.35)",
-        border: "#0F172A",
-        accent: "#FDE68A",
-    },
-    {
-        id: "reactor",
-        bodyDark: "#0F172A",
-        bodyLight: "#1E3A5F",
-        trim: "#22D3EE",
-        glow: "rgba(34, 211, 238, 0.35)",
-        border: "#082F49",
-        accent: "#A5F3FC",
-    },
-    {
-        id: "hazard",
-        bodyDark: "#27272A",
-        bodyLight: "#3F3F46",
-        trim: "#FB7185",
-        glow: "rgba(251, 113, 133, 0.32)",
-        border: "#18181B",
-        accent: "#FECDD3",
-    },
-];
-
-export class Pipe {
-    constructor(x, gapY, canvasHeight, variant = null) {
+/**
+ * Препятствие нового типа: поддерживает классические заборы,
+ * горизонтальные коридоры, ступенчатые баррикады, расщеплённые ворота и частокол.
+ */
+export class Obstacle {
+    constructor({
+        x,
+        gapY,
+        canvasHeight,
+        pattern = "classic_fence",
+        gapSize = CONFIG.PIPE.GAP,
+        width = CONFIG.PIPE.WIDTH,
+        corridorLength = CONFIG.OBSTACLES.CORRIDOR.MIN_LENGTH,
+        themeId = null,
+    }) {
         this.x = x;
         this.gapY = gapY;
         this.canvasHeight = canvasHeight;
-        this.width = CONFIG.PIPE.WIDTH;
-        this.gap = CONFIG.PIPE.GAP;
+        this.pattern = pattern;
+        this.gap = gapSize;
+        this.width = pattern === "horizontal_corridor" ? corridorLength : width;
         this.passed = false;
+        this.time = Math.random() * 10;
 
-        const seed = Math.abs(Math.round(x * 13 + gapY * 7));
-        this.variant = variant ?? WALL_THEMES[seed % WALL_THEMES.length].id;
-        this.theme =
-            WALL_THEMES.find((t) => t.id === this.variant) ?? WALL_THEMES[0];
+        const seed = Math.floor(Math.random() * 1_000_000);
+        this.rng = createRng(seed);
+        this.theme = pickFenceTheme(this.rng, themeId);
+        this.variant = this.theme.id;
 
-        this.pulseTime = (seed % 100) * 0.1;
-        this.notchSeed = seed % 5;
+        this.blocks = this.#buildBlocks();
+    }
+
+    #buildBlocks() {
+        const blocks = [];
+        const halfGap = this.gap / 2;
+        const topH = Math.max(0, this.gapY - halfGap);
+        const bottomY = this.gapY + halfGap;
+        const bottomH = Math.max(0, this.canvasHeight - bottomY);
+        const usePickets =
+            this.rng() < CONFIG.OBSTACLES.FENCE_STYLE.PICKET_CHANCE;
+
+        switch (this.pattern) {
+            case "horizontal_corridor": {
+                const t = CONFIG.OBSTACLES.CORRIDOR.THICKNESS;
+                const corrGap = CONFIG.OBSTACLES.CORRIDOR.GAP;
+                const upperY = Math.max(24, this.gapY - corrGap / 2 - t);
+                const lowerY = Math.min(
+                    this.canvasHeight - t - 12,
+                    this.gapY + corrGap / 2,
+                );
+
+                // Верхняя и нижняя горизонтальные балки коридора
+                blocks.push({
+                    x: 0,
+                    y: upperY,
+                    width: this.width,
+                    height: t,
+                    orientation: "horizontal",
+                    pickets: false,
+                });
+                blocks.push({
+                    x: 0,
+                    y: lowerY,
+                    width: this.width,
+                    height: t,
+                    orientation: "horizontal",
+                    pickets: false,
+                });
+                break;
+            }
+
+            case "staggered_barricade": {
+                const { BLOCK_WIDTH, BLOCK_HEIGHT, STEP_X } =
+                    CONFIG.OBSTACLES.BARRICADE;
+                if (topH > 0) {
+                    blocks.push({
+                        x: 0,
+                        y: 0,
+                        width: BLOCK_WIDTH,
+                        height: topH,
+                        orientation: "vertical",
+                        pickets: usePickets,
+                        capSide: "bottom",
+                    });
+                }
+                // Смещённый центральный/нижний заборный щит
+                const midY =
+                    this.rng() > 0.5
+                        ? Math.max(30, this.gapY - BLOCK_HEIGHT * 0.5)
+                        : Math.min(
+                              this.canvasHeight - BLOCK_HEIGHT - 20,
+                              this.gapY + 12,
+                          );
+                blocks.push({
+                    x: STEP_X,
+                    y: midY,
+                    width: BLOCK_WIDTH,
+                    height: Math.min(BLOCK_HEIGHT, this.canvasHeight - midY),
+                    orientation: "vertical",
+                    pickets: false,
+                });
+                if (bottomH > 0) {
+                    blocks.push({
+                        x: STEP_X * 1.6,
+                        y: bottomY,
+                        width: BLOCK_WIDTH,
+                        height: bottomH,
+                        orientation: "vertical",
+                        pickets: usePickets,
+                        capSide: "top",
+                    });
+                }
+                this.width = STEP_X * 1.6 + BLOCK_WIDTH;
+                break;
+            }
+
+            case "split_gate": {
+                if (topH > 0) {
+                    blocks.push({
+                        x: 0,
+                        y: 0,
+                        width: this.width,
+                        height: Math.max(40, topH * 0.72),
+                        orientation: "vertical",
+                        pickets: usePickets,
+                        capSide: "bottom",
+                    });
+                }
+                // Плавающая горизонтальная перекладина посередине
+                blocks.push({
+                    x: -6,
+                    y: this.gapY - 14,
+                    width: this.width + 12,
+                    height: 28,
+                    orientation: "horizontal",
+                    pickets: false,
+                });
+                if (bottomH > 0) {
+                    blocks.push({
+                        x: 0,
+                        y: Math.min(
+                            this.canvasHeight - 40,
+                            bottomY + bottomH * 0.25,
+                        ),
+                        width: this.width,
+                        height: Math.max(40, bottomH * 0.75),
+                        orientation: "vertical",
+                        pickets: usePickets,
+                        capSide: "top",
+                    });
+                }
+                break;
+            }
+
+            case "picket_wall":
+            case "classic_fence":
+            default: {
+                if (topH > 0) {
+                    blocks.push({
+                        x: 0,
+                        y: 0,
+                        width: this.width,
+                        height: topH,
+                        orientation: "vertical",
+                        pickets: true,
+                        capSide: "bottom",
+                    });
+                }
+                if (bottomH > 0) {
+                    blocks.push({
+                        x: 0,
+                        y: bottomY,
+                        width: this.width,
+                        height: bottomH,
+                        orientation: "vertical",
+                        pickets: true,
+                        capSide: "top",
+                    });
+                }
+                break;
+            }
+        }
+
+        return blocks;
     }
 
     update(dt, speed) {
         this.x -= speed * dt;
-        this.pulseTime += dt * 3.2;
+        this.time += dt;
     }
 
     isOffScreen() {
-        return this.x + this.width < -24;
+        return this.x + this.width < -60;
     }
 
     getTopRect() {
-        return {
-            x: this.x,
-            y: 0,
-            width: this.width,
-            height: Math.max(0, this.gapY - this.gap / 2),
-        };
+        const b = this.blocks[0];
+        return b
+            ? { x: this.x + b.x, y: b.y, width: b.width, height: b.height }
+            : { x: this.x, y: 0, width: 0, height: 0 };
     }
 
     getBottomRect() {
-        const top = this.gapY + this.gap / 2;
-        return {
-            x: this.x,
-            y: top,
-            width: this.width,
-            height: Math.max(0, this.canvasHeight - top),
-        };
+        const b = this.blocks[1];
+        return b
+            ? { x: this.x + b.x, y: b.y, width: b.width, height: b.height }
+            : { x: this.x, y: 0, width: 0, height: 0 };
     }
 
-    // Опционально: более честные хитбоксы без учёта декоративных скосов
     getHitboxes() {
-        const top = this.getTopRect();
-        const bottom = this.getBottomRect();
-        const inset = 2;
+        const insetX = CONFIG.OBSTACLES.HITBOX_INSET_X;
+        const insetY = CONFIG.OBSTACLES.HITBOX_INSET_Y;
 
-        return [
-            {
-                x: top.x + inset,
-                y: top.y,
-                width: Math.max(0, top.width - inset * 2),
-                height: Math.max(0, top.height - inset),
-            },
-            {
-                x: bottom.x + inset,
-                y: bottom.y + inset,
-                width: Math.max(0, bottom.width - inset * 2),
-                height: Math.max(0, bottom.height - inset),
-            },
-        ];
+        return this.blocks.map((b) => ({
+            x: this.x + b.x + insetX,
+            y: b.y + insetY,
+            width: Math.max(0, b.width - insetX * 2),
+            height: Math.max(0, b.height - insetY * 2),
+        }));
     }
 
     draw(ctx) {
-        const topRect = this.getTopRect();
-        const bottomRect = this.getBottomRect();
-
-        if (topRect.height > 0) {
-            this.#drawWallSegment(ctx, topRect, "top");
-        }
-        if (bottomRect.height > 0) {
-            this.#drawWallSegment(ctx, bottomRect, "bottom");
-        }
-    }
-
-    #drawWallSegment(ctx, rect, orientation) {
-        const { x, y, width, height } = rect;
-        const chamfer = Math.min(14, width * 0.25, height * 0.35);
-        const isTop = orientation === "top";
-        const pulse = 0.65 + 0.35 * Math.sin(this.pulseTime);
-
-        ctx.save();
-
-        // Контур стены со скосом со стороны проёма
-        ctx.beginPath();
-        if (isTop) {
-            ctx.moveTo(x, y);
-            ctx.lineTo(x + width, y);
-            ctx.lineTo(x + width, y + height - chamfer);
-            ctx.lineTo(x + width - chamfer, y + height);
-            ctx.lineTo(x + chamfer, y + height);
-            ctx.lineTo(x, y + height - chamfer);
-        } else {
-            ctx.moveTo(x + chamfer, y);
-            ctx.lineTo(x + width - chamfer, y);
-            ctx.lineTo(x + width, y + chamfer);
-            ctx.lineTo(x + width, y + height);
-            ctx.lineTo(x, y + height);
-            ctx.lineTo(x, y + chamfer);
-        }
-        ctx.closePath();
-
-        // Градиент корпуса
-        const grad = ctx.createLinearGradient(x, y, x + width, y);
-        grad.addColorStop(0, this.theme.bodyDark);
-        grad.addColorStop(0.5, this.theme.bodyLight);
-        grad.addColorStop(1, this.theme.bodyDark);
-        ctx.fillStyle = grad;
-        ctx.fill();
-
-        // Отсекаем внутреннюю отделку по форме стены
-        ctx.clip();
-
-        // Внутренние секции и детали в зависимости от темы
-        if (this.theme.id === "hazard") {
-            this.#drawHazardStripes(ctx, x, y, width, height);
-        } else if (this.theme.id === "reactor") {
-            this.#drawReactorCore(ctx, x, y, width, height, pulse);
-        } else {
-            this.#drawMonolithPlates(ctx, x, y, width, height);
-        }
-
-        // Светящаяся кромка у проёма
-        const edgeY = isTop ? y + height - 5 : y;
-        ctx.fillStyle = this.theme.trim;
-        ctx.globalAlpha = 0.85;
-        ctx.fillRect(x, edgeY, width, 5);
-
-        ctx.globalAlpha = pulse * 0.45;
-        ctx.fillStyle = this.theme.glow;
-        ctx.fillRect(x, isTop ? y + height - 16 : y + 5, width, 11);
-
-        ctx.restore();
-
-        // Внешняя обводка
-        ctx.save();
-        ctx.beginPath();
-        if (isTop) {
-            ctx.moveTo(x, y);
-            ctx.lineTo(x + width, y);
-            ctx.lineTo(x + width, y + height - chamfer);
-            ctx.lineTo(x + width - chamfer, y + height);
-            ctx.lineTo(x + chamfer, y + height);
-            ctx.lineTo(x, y + height - chamfer);
-        } else {
-            ctx.moveTo(x + chamfer, y);
-            ctx.lineTo(x + width - chamfer, y);
-            ctx.lineTo(x + width, y + chamfer);
-            ctx.lineTo(x + width, y + height);
-            ctx.lineTo(x, y + height);
-            ctx.lineTo(x, y + chamfer);
-        }
-        ctx.closePath();
-        ctx.strokeStyle = this.theme.border;
-        ctx.lineWidth = 2.5;
-        ctx.stroke();
-        ctx.restore();
-    }
-
-    #drawMonolithPlates(ctx, x, y, width, height) {
-        const step = 36;
-        ctx.strokeStyle = "rgba(15, 23, 42, 0.55)";
-        ctx.lineWidth = 2;
-
-        for (let py = y + step; py < y + height - 8; py += step) {
-            ctx.beginPath();
-            ctx.moveTo(x + 4, py);
-            ctx.lineTo(x + width - 4, py);
-            ctx.stroke();
-
-            // Заклёпки по краям плиты
-            ctx.fillStyle = this.theme.accent;
-            ctx.globalAlpha = 0.65;
-            ctx.fillRect(x + 8, py - 12, 3, 3);
-            ctx.fillRect(x + width - 11, py - 12, 3, 3);
-            ctx.globalAlpha = 1;
+        const blockRng = createRng(
+            this.theme.id.length * 997 + Math.round(this.gapY),
+        );
+        for (const block of this.blocks) {
+            FenceRenderer.drawBlock(
+                ctx,
+                { ...block, x: this.x + block.x },
+                this.theme,
+                blockRng,
+                this.time,
+            );
         }
     }
+}
 
-    #drawReactorCore(ctx, x, y, width, height, pulse) {
-        const coreWidth = Math.max(8, width * 0.22);
-        const coreX = x + (width - coreWidth) / 2;
-
-        ctx.fillStyle = this.theme.trim;
-        ctx.globalAlpha = 0.2 + pulse * 0.35;
-        ctx.fillRect(coreX, y, coreWidth, height);
-
-        ctx.globalAlpha = 0.9;
-        ctx.fillStyle = this.theme.accent;
-        const segmentStep = 24;
-        const offset = (this.pulseTime * 10) % segmentStep;
-
-        for (let py = y + offset; py < y + height; py += segmentStep) {
-            ctx.fillRect(coreX + 2, py, coreWidth - 4, 4);
-        }
-        ctx.globalAlpha = 1;
-    }
-
-    #drawHazardStripes(ctx, x, y, width, height) {
-        const stripeHeight = 14;
-        const bandHeight = Math.min(height, 44 + this.notchSeed * 6);
-        const startY = y + Math.max(0, height - bandHeight - 10);
-
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(x, startY, width, bandHeight);
-        ctx.clip();
-
-        for (
-            let sy = startY - width;
-            sy < startY + bandHeight + width;
-            sy += stripeHeight * 2
-        ) {
-            ctx.fillStyle = this.theme.trim;
-            ctx.globalAlpha = 0.78;
-            ctx.beginPath();
-            ctx.moveTo(x, sy);
-            ctx.lineTo(x + width, sy + width * 0.65);
-            ctx.lineTo(x + width, sy + width * 0.65 + stripeHeight);
-            ctx.lineTo(x, sy + stripeHeight);
-            ctx.closePath();
-            ctx.fill();
-        }
-        ctx.restore();
+// Сохранённый алиас для импортов вида `import { Pipe } from "./entities/pipe.js"`
+export class Pipe extends Obstacle {
+    constructor(x, gapY, canvasHeight, variant = null) {
+        super({ x, gapY, canvasHeight, themeId: variant });
     }
 }
