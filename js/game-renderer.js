@@ -435,8 +435,18 @@ export class GameRenderer {
             locationTransition,
         );
 
+        const fenceOptions = {
+            location,
+            prevLocation,
+            locationTransition,
+        };
+
         for (const pipe of pipes) {
-            pipe.draw(ctx);
+            if (typeof pipe.resolveActiveTheme === "function") {
+                pipe.draw(ctx, fenceOptions);
+            } else {
+                pipe.draw(ctx);
+            }
         }
 
         for (const enemy of enemies) {

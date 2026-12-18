@@ -1,3 +1,5 @@
+import { LOCATION_THEMES } from "./locations/locationThemes.js";
+
 export const FENCE_THEMES = [
     {
         id: "natural_oak",
@@ -81,6 +83,69 @@ export const FENCE_THEMES = [
     },
 ];
 
+const COLOR_KEYS = [
+    "plankDark",
+    "plankMid",
+    "plankLight",
+    "grain",
+    "highlight",
+    "railDark",
+    "railMid",
+    "railLight",
+    "outline",
+    "nail",
+    "nailHighlight",
+    "moss",
+];
+
+function hexToRgb(hex) {
+    if (typeof hex !== "string") return null;
+    const clean = hex.replace("#", "").trim();
+    if (clean.length !== 6) return null;
+    const num = Number.parseInt(clean, 16);
+    if (Number.isNaN(num)) return null;
+    return {
+        r: (num >> 16) & 255,
+        g: (num >> 8) & 255,
+        b: num & 255,
+    };
+}
+
+function rgbToHex(r, g, b) {
+    const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
+    return (
+        "#" +
+        [clamp(r), clamp(g), clamp(b)]
+            .map((v) => v.toString(16).padStart(2, "0"))
+            .join("")
+    );
+}
+
+export function blendFenceThemes(fromTheme, toTheme, t) {
+    if (!fromTheme) return toTheme;
+    if (!toTheme || t <= 0) return fromTheme;
+    if (t >= 1) return toTheme;
+
+    const blended = {
+        ...toTheme,
+        id: `${fromTheme.id}->${toTheme.id}`,
+    };
+
+    for (const key of COLOR_KEYS) {
+        const a = hexToRgb(fromTheme[key]);
+        const b = hexToRgb(toTheme[key]);
+        if (a && b) {
+            blended[key] = rgbToHex(
+                a.r + (b.r - a.r) * t,
+                a.g + (b.g - a.g) * t,
+                a.b + (b.b - a.b) * t,
+            );
+        }
+    }
+
+    return blended;
+}
+
 export function createRng(seed) {
     let s = seed % 2147483647;
     if (s <= 0) s += 2147483646;
@@ -90,8 +155,30 @@ export function createRng(seed) {
     };
 }
 
+export function getFenceThemeForLocation(locationOrId) {
+    if (!locationOrId) return null;
+
+    if (typeof locationOrId === "object") {
+        if (locationOrId.fenceTheme) return locationOrId.fenceTheme;
+        if (locationOrId.fenceThemeId) {
+            return (
+                FENCE_THEMES.find((t) => t.id === locationOrId.fenceThemeId) ||
+                null
+            );
+        }
+        return getFenceThemeForLocation(locationOrId.id);
+    }
+
+    const loc = LOCATION_THEMES.find((l) => l.id === locationOrId);
+    if (loc?.fenceTheme) return loc.fenceTheme;
+
+    return FENCE_THEMES.find((t) => t.id === locationOrId) || null;
+}
+
 export function pickFenceTheme(rng, preferredId = null) {
     if (preferredId) {
+        const byLocation = getFenceThemeForLocation(preferredId);
+        if (byLocation) return byLocation;
         const found = FENCE_THEMES.find((t) => t.id === preferredId);
         if (found) return found;
     }

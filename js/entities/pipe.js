@@ -1,5 +1,10 @@
 import { CONFIG } from "../config.js";
-import { createRng, pickFenceTheme } from "./fenceThemes.js";
+import {
+    createRng,
+    pickFenceTheme,
+    getFenceThemeForLocation,
+    blendFenceThemes,
+} from "./fenceThemes.js";
 import { FenceRenderer } from "./fenceRenderer.js";
 
 export class Obstacle {
@@ -12,6 +17,7 @@ export class Obstacle {
         width = CONFIG.PIPE.WIDTH,
         corridorLength = CONFIG.OBSTACLES.CORRIDOR.MIN_LENGTH,
         themeId = null,
+        location = null,
         wallSide = "both", // "both" | "top" | "bottom"
     }) {
         this.x = x;
@@ -31,7 +37,9 @@ export class Obstacle {
 
         const seed = Math.floor(Math.random() * 1_000_000);
         this.rng = createRng(seed);
-        this.theme = pickFenceTheme(this.rng, themeId);
+        this.theme =
+            getFenceThemeForLocation(location) ||
+            pickFenceTheme(this.rng, themeId);
         this.variant = this.theme.id;
 
         this.blocks = this.#buildBlocks();
@@ -316,10 +324,56 @@ export class Obstacle {
             );
         }
     }
+    resolveActiveTheme({
+        location,
+        prevLocation,
+        locationTransition = 0,
+    } = {}) {
+        if (!location) return this.theme;
+
+        const targetTheme = getFenceThemeForLocation(location) || this.theme;
+        if (!prevLocation || locationTransition <= 0) {
+            return targetTheme;
+        }
+
+        const fromTheme = getFenceThemeForLocation(prevLocation) || this.theme;
+        const progress = 1 - Math.max(0, Math.min(1, locationTransition));
+        return blendFenceThemes(fromTheme, targetTheme, progress);
+    }
+
+    draw(ctx, options = {}) {
+        const activeTheme = this.resolveActiveTheme(options);
+        const blockRng = createRng(
+            activeTheme.id.length * 997 + Math.round(this.gapY),
+        );
+        for (const block of this.blocks) {
+            FenceRenderer.drawBlock(
+                ctx,
+                { ...block, x: this.x + block.x },
+                activeTheme,
+                blockRng,
+                this.time,
+            );
+        }
+    }
 }
 
 export class Pipe extends Obstacle {
-    constructor(x, gapY, canvasHeight, variant = null, wallSide = "both") {
-        super({ x, gapY, canvasHeight, themeId: variant, wallSide });
+    constructor(
+        x,
+        gapY,
+        canvasHeight,
+        variant = null,
+        wallSide = "both",
+        location = null,
+    ) {
+        super({
+            x,
+            gapY,
+            canvasHeight,
+            themeId: variant,
+            wallSide,
+            location,
+        });
     }
 }

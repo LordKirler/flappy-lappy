@@ -179,6 +179,7 @@ export class FlappyLappyGame {
         this.worldSpeed = CONFIG.WORLD?.BASE_SPEED ?? 190;
         this.locations.reset();
         this.spawner.reset();
+        this.spawner.setLocation?.(this.locations.current);
 
         this.pipes = [];
         this.apples = [];
@@ -215,6 +216,7 @@ export class FlappyLappyGame {
     goToMenu() {
         this.state = STATE.MENU;
         this.locations.reset();
+        this.spawner.setLocation?.(this.locations.current);
         this.pipes = [];
         this.apples = [];
         this.enemies = [];
@@ -328,6 +330,7 @@ export class FlappyLappyGame {
         if (changed) {
             this.ui.showLocationBanner?.(location.name);
         }
+        this.spawner.setLocation?.(location);
 
         const maxSpeed = CONFIG.WORLD?.MAX_SPEED ?? 340;
         const baseSpeed = CONFIG.WORLD?.BASE_SPEED ?? 190;
@@ -365,8 +368,16 @@ export class FlappyLappyGame {
             this.width + 40,
             this.score,
             this.worldSpeed,
+            location,
         );
-        if (spawnedPipes.length) this.pipes.push(...spawnedPipes);
+        if (spawnedPipes.length) {
+            for (const pipe of spawnedPipes) {
+                if (!pipe.location && location) {
+                    pipe.location = location;
+                }
+            }
+            this.pipes.push(...spawnedPipes);
+        }
         if (spawnedEnemies.length) this.enemies.push(...spawnedEnemies);
 
         const squirrelBox = this.squirrel.getHitbox();
