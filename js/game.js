@@ -301,15 +301,13 @@ export class FlappyLappyGame {
     }
 
     _updateLocationProgress() {
-        if (!this.locProgressFill || !this.locProgressLabel) return;
+        if (!this.locProgressFill) return;
 
         const progress = this.locations.getProgress(this.score);
         this.locProgressFill.style.width = `${progress.percent}%`;
 
-        if (progress.isMax) {
-            this.locProgressLabel.textContent = "Макс. локация";
-        } else {
-            this.locProgressLabel.textContent = `До «${progress.nextName}»: ${progress.remaining}`;
+        if (this.locProgressLabel) {
+            this.locProgressLabel.textContent = "";
         }
     }
 
