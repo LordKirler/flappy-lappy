@@ -84,9 +84,34 @@ export const CONFIG = {
         },
 
         CHAINS: {
+            corridor_bridge: {
+                unlockScore: 2,
+                weight: 0.2,
+                lockHeight: true,
+                steps: [
+                    {
+                        pattern: "classic_fence",
+                        y: 0.5,
+                        gapScale: 1.0,
+                        intervalScale: 0.95,
+                    },
+                    {
+                        pattern: "horizontal_corridor",
+                        y: 0.5,
+                        gapScale: 1.0,
+                        intervalScale: 0.85,
+                    },
+                    {
+                        pattern: "picket_wall",
+                        y: 0.5,
+                        gapScale: 1.0,
+                        intervalScale: 0.85,
+                    },
+                ],
+            },
             staircase_up: {
                 unlockScore: 1,
-                weight: 0.22,
+                weight: 0.18,
                 steps: [
                     { pattern: "classic_fence", y: 0.68, gapScale: 1.02 },
                     { pattern: "picket_wall", y: 0.5, gapScale: 0.98 },
@@ -95,7 +120,7 @@ export const CONFIG = {
             },
             staircase_down: {
                 unlockScore: 1,
-                weight: 0.2,
+                weight: 0.16,
                 steps: [
                     { pattern: "classic_fence", y: 0.3, gapScale: 1.02 },
                     { pattern: "picket_wall", y: 0.49, gapScale: 0.98 },
@@ -104,7 +129,7 @@ export const CONFIG = {
             },
             wave_slalom: {
                 unlockScore: 3,
-                weight: 0.2,
+                weight: 0.16,
                 steps: [
                     { pattern: "picket_wall", y: 0.34, gapScale: 1.0 },
                     { pattern: "classic_fence", y: 0.66, gapScale: 0.97 },
@@ -114,31 +139,32 @@ export const CONFIG = {
             },
             corridor_funnel: {
                 unlockScore: 4,
-                weight: 0.16,
+                weight: 0.14,
+                lockHeight: true,
                 steps: [
                     {
                         pattern: "split_gate",
-                        y: 0.5,
-                        gapScale: 1.08,
-                        intervalScale: 0.85,
+                        y: 0.48,
+                        gapScale: 1.0,
+                        intervalScale: 0.9,
                     },
                     {
                         pattern: "horizontal_corridor",
                         y: 0.48,
                         gapScale: 1.0,
-                        intervalScale: 1.15,
+                        intervalScale: 0.9,
                     },
                     {
-                        pattern: "staggered_barricade",
-                        y: 0.56,
-                        gapScale: 0.95,
-                        intervalScale: 1.05,
+                        pattern: "classic_fence",
+                        y: 0.48,
+                        gapScale: 1.0,
+                        intervalScale: 0.9,
                     },
                 ],
             },
             feint_gate: {
                 unlockScore: 6,
-                weight: 0.12,
+                weight: 0.08,
                 steps: [
                     { pattern: "classic_fence", y: 0.28, gapScale: 0.98 },
                     { pattern: "split_gate", y: 0.68, gapScale: 0.94 },
@@ -147,7 +173,7 @@ export const CONFIG = {
             },
             barricade_gauntlet: {
                 unlockScore: 8,
-                weight: 0.1,
+                weight: 0.08,
                 steps: [
                     {
                         pattern: "staggered_barricade",
@@ -156,16 +182,18 @@ export const CONFIG = {
                         intervalScale: 0.92,
                     },
                     {
-                        pattern: "split_gate",
-                        y: 0.62,
-                        gapScale: 0.92,
+                        pattern: "classic_fence",
+                        y: 0.5,
+                        gapScale: 1.0,
                         intervalScale: 0.92,
+                        lockHeight: true,
                     },
                     {
                         pattern: "horizontal_corridor",
                         y: 0.5,
-                        gapScale: 0.96,
-                        intervalScale: 1.15,
+                        gapScale: 1.0,
+                        intervalScale: 0.95,
+                        lockHeight: true,
                     },
                 ],
             },

@@ -4,6 +4,36 @@ import { CatEnemy } from "./entities/catEnemy.js";
 import { BreadEnemy } from "./entities/breadEnemy.js";
 
 const CHAIN_BLUEPRINTS = {
+    corridor_bridge: {
+        minScore: 2,
+        weight: 1.15,
+        nodes: [
+            {
+                role: "entry",
+                pattern: "classic_fence",
+                y: 0.5,
+                gap: 1.0,
+                spacing: 0.95,
+                lockHeight: true,
+            },
+            {
+                role: "mid",
+                pattern: "horizontal_corridor",
+                y: 0.5,
+                gap: 1.0,
+                spacing: 0.85,
+                lockHeight: true,
+            },
+            {
+                role: "exit",
+                pattern: "picket_wall",
+                y: 0.5,
+                gap: 1.0,
+                spacing: 0.85,
+                lockHeight: true,
+            },
+        ],
+    },
     serpent_weave: {
         minScore: 0,
         weight: 1.3,
@@ -79,23 +109,26 @@ const CHAIN_BLUEPRINTS = {
             {
                 role: "entry",
                 pattern: "split_gate",
-                y: 0.5,
-                gap: 1.08,
+                y: 0.48,
+                gap: 1.05,
                 spacing: 0.95,
+                lockHeight: true,
             },
             {
                 role: "mid",
                 pattern: "horizontal_corridor",
-                y: 0.46,
-                gap: 0.96,
-                spacing: 1.08,
+                y: 0.48,
+                gap: 1.0,
+                spacing: 0.9,
+                lockHeight: true,
             },
             {
                 role: "exit",
-                pattern: "staggered_barricade",
-                y: 0.64,
-                gap: 0.95,
-                spacing: 1.18,
+                pattern: "classic_fence",
+                y: 0.48,
+                gap: 1.0,
+                spacing: 0.9,
+                lockHeight: true,
             },
         ],
     },
@@ -263,9 +296,8 @@ export class Spawner {
         const minFloor = Math.max(135, baseClearance * 0.8);
         const requiredGapX = Math.max(
             minFloor,
-            (baseClearance + speedBonus + prevCorridorPenalty) *
-                spacingScale *
-                difficultyTighten,
+            (baseClearance + speedBonus) * spacingScale * difficultyTighten +
+                prevCorridorPenalty,
         );
 
         return spawnX - this.lastObstacleEndX >= requiredGapX;
@@ -317,20 +349,42 @@ export class Spawner {
         const flipVertical = Math.random() < 0.45;
         const phaseShift = (Math.random() - 0.5) * 0.1;
 
+        let lockedGroupY = null;
+
         const nodes = rawNodes.map((n, idx) => {
             const baseY = n.y ?? 0.5;
             const mirroredY = flipVertical ? 1 - baseY : baseY;
-            const microDrift = (Math.random() - 0.5) * 0.06;
-            const yRatio = Math.min(
-                0.82,
-                Math.max(0.18, mirroredY + phaseShift + microDrift),
-            );
+            const isLocked = Boolean(n.lockHeight || cfg.lockHeight);
+
+            let yRatio;
+            if (isLocked) {
+                if (lockedGroupY === null) {
+                    lockedGroupY = Math.min(
+                        0.76,
+                        Math.max(0.24, mirroredY + phaseShift),
+                    );
+                }
+                yRatio = lockedGroupY;
+            } else {
+                lockedGroupY = null;
+                const microDrift = (Math.random() - 0.5) * 0.06;
+                yRatio = Math.min(
+                    0.82,
+                    Math.max(0.18, mirroredY + phaseShift + microDrift),
+                );
+            }
+
+            const prevLocked =
+                idx > 0 &&
+                Boolean(rawNodes[idx - 1].lockHeight || cfg.lockHeight);
 
             return {
                 pattern: n.pattern ?? "classic_fence",
                 yRatio,
                 gap: n.gap ?? n.gapScale ?? 1,
                 spacing: n.spacing ?? n.intervalScale ?? 1,
+                lockHeight: isLocked && prevLocked,
+                groupLock: isLocked,
                 isBridge:
                     idx === rawNodes.length - 1 && this.chainCounter % 3 === 0,
             };
@@ -371,6 +425,19 @@ export class Spawner {
         return Math.min(maxY, Math.max(minY, y));
     }
 
+    #clampCorridorCenterY(y, playableHeight, gapSize) {
+        const { THICKNESS: t, MIN_CENTER_Y } = CONFIG.OBSTACLES.CORRIDOR;
+        const minSealH = 28;
+        const edgeLimit = minSealH + t + gapSize / 2;
+        let minCenter = Math.max(MIN_CENTER_Y ?? 120, edgeLimit);
+        let maxCenter = playableHeight - edgeLimit;
+
+        if (maxCenter < minCenter) {
+            return playableHeight / 2;
+        }
+        return Math.min(maxCenter, Math.max(minCenter, y));
+    }
+
     #spawnChainedObstacle(spawnX, score, speed) {
         if (this.queue.length === 0) {
             this.#buildChainQueue(score);
@@ -386,31 +453,54 @@ export class Spawner {
         const pattern = this.#resolvePattern(node.pattern, score);
 
         const { MIN, MAX } = CONFIG.OBSTACLES.GAP;
+        const corridorGap = CONFIG.OBSTACLES.CORRIDOR.GAP;
         const difficultyFactor = Math.max(
             0.84,
             1 - Math.min(score, 50) * 0.003,
         );
-        const baseGap = (MIN + Math.random() * (MAX - MIN)) * difficultyFactor;
+
+        let gapSize;
+        if (pattern === "horizontal_corridor" || node.groupLock) {
+            const rawCorrGap = corridorGap * (node.gap ?? 1);
+            gapSize = Math.max(
+                CONFIG.SQUIRREL.HEIGHT * 3.5,
+                Math.min(MAX * 1.08, rawCorrGap),
+            );
+        } else {
+            const baseGap =
+                (MIN + Math.random() * (MAX - MIN)) * difficultyFactor;
+            const bridgeBonus = node.isBridge ? 1.08 : 1;
+            const rawGap = baseGap * node.gap * bridgeBonus;
+            gapSize = Math.max(
+                CONFIG.SQUIRREL.HEIGHT * 3.1,
+                Math.min(MAX * 1.15, rawGap),
+            );
+        }
 
         const distancePx =
             this.lastObstacleEndX === null
                 ? 220
                 : Math.max(120, spawnX - this.lastObstacleEndX);
 
-        const bridgeBonus = node.isBridge ? 1.08 : 1;
-        const rawGap = baseGap * node.gap * bridgeBonus;
-        const gapSize = Math.max(
-            CONFIG.SQUIRREL.HEIGHT * 3.1,
-            Math.min(MAX * 1.15, rawGap),
-        );
+        let gapY;
+        if (node.lockHeight && this.lastGapY !== null) {
+            // Соединяемые столбы и коридор сохраняют строго одинаковую высоту
+            gapY = this.lastGapY;
+        } else {
+            const desiredY = node.yRatio * playableHeight;
+            gapY = this.#computeReachableGapY(
+                desiredY,
+                playableHeight,
+                distancePx,
+                speed,
+            );
+        }
 
-        const desiredY = node.yRatio * playableHeight;
-        const gapY = this.#computeReachableGapY(
-            desiredY,
-            playableHeight,
-            distancePx,
-            speed,
-        );
+        // Для начала группы с коридором или самого коридора
+        // заранее приводим gapY к безопасным границам коридора
+        if (pattern === "horizontal_corridor" || node.groupLock) {
+            gapY = this.#clampCorridorCenterY(gapY, playableHeight, gapSize);
+        }
 
         const { MIN_LENGTH, MAX_LENGTH } = CONFIG.OBSTACLES.CORRIDOR;
         const corridorLength =
@@ -450,8 +540,12 @@ export class Spawner {
 
         if (overlappingObs) {
             const halfGap = (overlappingObs.gap ?? 160) * 0.5;
-            const gapTop = overlappingObs.gapY - halfGap;
-            const gapBottom = overlappingObs.gapY + halfGap;
+            const beamPad =
+                overlappingObs.pattern === "horizontal_corridor"
+                    ? (CONFIG.OBSTACLES.CORRIDOR.THICKNESS ?? 22) + 8
+                    : 0;
+            const gapTop = overlappingObs.gapY - halfGap - beamPad;
+            const gapBottom = overlappingObs.gapY + halfGap + beamPad;
 
             if (y > gapTop && y < gapBottom) {
                 const mid = playableMid(minY, maxY);

@@ -30,7 +30,15 @@ export class Obstacle {
         this.blocks = this.#buildBlocks();
     }
 
-    #createPost({ x, y, width, height, capSide = null, pickets = false }) {
+    #createPost({
+        x,
+        y,
+        width,
+        height,
+        capSide = null,
+        pickets = false,
+        collidable = true,
+    }) {
         return {
             x,
             y,
@@ -39,7 +47,55 @@ export class Obstacle {
             orientation: "vertical",
             pickets,
             capSide,
+            collidable,
         };
+    }
+
+    #attachSplitPosts(
+        blocks,
+        horizontalWidth,
+        {
+            postWidth = 22,
+            gapTop,
+            gapBottom,
+            topY = 0,
+            bottomY = this.canvasHeight,
+            pickets = false,
+        } = {},
+    ) {
+        const clampedPostWidth = Math.min(postWidth, horizontalWidth * 0.5);
+        const leftX = 0;
+        const rightX = horizontalWidth - clampedPostWidth;
+
+        const upperHeight = Math.max(0, gapTop - topY);
+        const lowerHeight = Math.max(0, bottomY - gapBottom);
+
+        for (const px of [leftX, rightX]) {
+            if (upperHeight > 0) {
+                blocks.push(
+                    this.#createPost({
+                        x: px,
+                        y: topY,
+                        width: clampedPostWidth,
+                        height: upperHeight,
+                        pickets,
+                        collidable: true,
+                    }),
+                );
+            }
+            if (lowerHeight > 0) {
+                blocks.push(
+                    this.#createPost({
+                        x: px,
+                        y: gapBottom,
+                        width: clampedPostWidth,
+                        height: lowerHeight,
+                        pickets,
+                        collidable: true,
+                    }),
+                );
+            }
+        }
     }
 
     #attachPostsToHorizontal(
@@ -51,6 +107,7 @@ export class Obstacle {
             bottomY = null,
             includeCenterPost = false,
             pickets = false,
+            collidable = true,
         } = {},
     ) {
         const spanTop = topY ?? horizontalBlock.y;
@@ -76,6 +133,7 @@ export class Obstacle {
                 width: clampedPostWidth,
                 height: spanHeight,
                 pickets,
+                collidable,
             }),
             this.#createPost({
                 x: rightX,
@@ -83,6 +141,7 @@ export class Obstacle {
                 width: clampedPostWidth,
                 height: spanHeight,
                 pickets,
+                collidable,
             }),
         );
 
@@ -100,6 +159,7 @@ export class Obstacle {
                     width: clampedPostWidth,
                     height: spanHeight,
                     pickets,
+                    collidable,
                 }),
             );
         }
@@ -129,29 +189,34 @@ export class Obstacle {
                     96,
                     this.canvasHeight - (minSealH + t) * 2,
                 );
-                const safeCorrGap = Math.min(
-                    maxAllowedGap,
-                    Math.max(96, requestedGap),
+                const safeCorrGap = Math.round(
+                    Math.min(maxAllowedGap, Math.max(96, requestedGap)),
                 );
-                this.gap = safeCorrGap;
 
-                const minCenter = Math.max(
-                    MIN_CENTER_Y ?? 120,
-                    minSealH + t + safeCorrGap / 2,
-                );
-                const maxCenter = Math.max(
-                    minCenter,
-                    this.canvasHeight - (minSealH + t + safeCorrGap / 2),
-                );
+                const edgeLimit = minSealH + t + safeCorrGap / 2;
+                let minCenter = Math.max(MIN_CENTER_Y ?? 120, edgeLimit);
+                let maxCenter = this.canvasHeight - edgeLimit;
+
+                if (maxCenter < minCenter) {
+                    minCenter = this.canvasHeight / 2;
+                    maxCenter = this.canvasHeight / 2;
+                }
+
                 const centerY = Math.min(
                     maxCenter,
                     Math.max(minCenter, this.gapY),
                 );
-                this.gapY = centerY;
 
-                const upperY = Math.round(centerY - safeCorrGap / 2 - t);
-                const lowerY = Math.round(centerY + safeCorrGap / 2);
+                const gapTop = Math.round(centerY - safeCorrGap / 2);
+                const gapBottom = gapTop + safeCorrGap;
+                const upperY = gapTop - t;
+                const lowerY = gapBottom;
+                const lowerSealY = lowerY + t;
+                const lowerSealH = Math.max(0, this.canvasHeight - lowerSealY);
                 const postWidth = Math.min(28, Math.max(18, t));
+
+                this.gap = safeCorrGap;
+                this.gapY = (gapTop + gapBottom) / 2;
 
                 if (upperY > 0) {
                     blocks.push({
@@ -162,11 +227,10 @@ export class Obstacle {
                         orientation: "vertical",
                         pickets: usePickets,
                         capSide: "bottom",
+                        collidable: true,
                     });
                 }
 
-                const lowerSealY = lowerY + t;
-                const lowerSealH = Math.max(0, this.canvasHeight - lowerSealY);
                 if (lowerSealH > 0) {
                     blocks.push({
                         x: 0,
@@ -176,6 +240,7 @@ export class Obstacle {
                         orientation: "vertical",
                         pickets: usePickets,
                         capSide: "top",
+                        collidable: true,
                     });
                 }
 
@@ -186,6 +251,7 @@ export class Obstacle {
                     height: t,
                     orientation: "horizontal",
                     pickets: false,
+                    collidable: true,
                 };
                 const lowerBeam = {
                     x: 0,
@@ -194,14 +260,18 @@ export class Obstacle {
                     height: t,
                     orientation: "horizontal",
                     pickets: false,
+                    collidable: true,
                 };
                 blocks.push(upperBeam, lowerBeam);
 
-                this.#attachPostsToHorizontal(blocks, upperBeam, {
+                // Торцевые столбы разделены выше и ниже прохода,
+                // чтобы не блокировать вход и выход коридора.
+                this.#attachSplitPosts(blocks, this.width, {
                     postWidth,
-                    topY: Math.max(0, upperY - 6),
-                    bottomY: Math.min(this.canvasHeight, lowerSealY + 6),
-                    includeCenterPost: false,
+                    gapTop,
+                    gapBottom,
+                    topY: 0,
+                    bottomY: this.canvasHeight,
                     pickets: false,
                 });
                 break;
@@ -306,9 +376,12 @@ export class Obstacle {
                     height: barH,
                     orientation: "horizontal",
                     pickets: false,
+                    collidable: true,
                 };
                 blocks.push(crossbar);
 
+                // Опоры для центральной перекладины декоративны (collidable: false),
+                // чтобы не перекрывать верхний и нижний проходы ворот.
                 this.#attachPostsToHorizontal(blocks, crossbar, {
                     postWidth,
                     topY: hasTop ? Math.max(0, upperBlockH - 6) : barY,
@@ -316,6 +389,7 @@ export class Obstacle {
                         ? Math.min(this.canvasHeight, lowerBlockY + 6)
                         : barY + barH,
                     pickets: false,
+                    collidable: false,
                 });
 
                 if (hasBottom) {
@@ -405,12 +479,14 @@ export class Obstacle {
         const insetX = CONFIG.OBSTACLES.HITBOX_INSET_X;
         const insetY = CONFIG.OBSTACLES.HITBOX_INSET_Y;
 
-        return this.blocks.map((b) => ({
-            x: this.x + b.x + insetX,
-            y: b.y + insetY,
-            width: Math.max(0, b.width - insetX * 2),
-            height: Math.max(0, b.height - insetY * 2),
-        }));
+        return this.blocks
+            .filter((b) => b.collidable !== false)
+            .map((b) => ({
+                x: this.x + b.x + insetX,
+                y: b.y + insetY,
+                width: Math.max(0, b.width - insetX * 2),
+                height: Math.max(0, b.height - insetY * 2),
+            }));
     }
 
     draw(ctx) {
