@@ -46,6 +46,7 @@ export class UIManager {
         this.pauseBtn = document.getElementById("pause-btn");
         this.resumeBtn = document.getElementById("resume-btn");
         this.menuFromPauseBtn = document.getElementById("menu-from-pause-btn");
+        this.diveBtn = document.getElementById("dive-btn");
         this.shootBtn = document.getElementById("shoot-btn");
         this.soundBtn = document.getElementById("sound-btn");
 
@@ -70,6 +71,34 @@ export class UIManager {
         return UI_TEXT[getCurrentLang()] || UI_TEXT.ru;
     }
 
+    _bindInstantButton(btn, handler) {
+        if (!btn) return;
+        let handledByPointer = false;
+
+        btn.addEventListener("pointerdown", (e) => {
+            if (e.pointerType === "mouse" && e.button !== 0) return;
+            e.preventDefault();
+            e.stopPropagation();
+            handledByPointer = true;
+            btn.classList.add("is-pressed");
+            handler(e);
+        });
+
+        const clearPress = () => btn.classList.remove("is-pressed");
+        btn.addEventListener("pointerup", clearPress);
+        btn.addEventListener("pointercancel", clearPress);
+        btn.addEventListener("pointerleave", clearPress);
+
+        btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            if (handledByPointer) {
+                handledByPointer = false;
+                return;
+            }
+            handler(e);
+        });
+    }
+
     _bindButtons() {
         this.startBtn?.addEventListener("click", () => {
             if (this.onStart) this.onStart();
@@ -87,8 +116,7 @@ export class UIManager {
             if (this.onRevive) this.onRevive();
         });
 
-        this.pauseBtn?.addEventListener("click", (e) => {
-            e.stopPropagation();
+        this._bindInstantButton(this.pauseBtn, () => {
             if (this.onPause) this.onPause();
         });
 
@@ -100,8 +128,7 @@ export class UIManager {
             if (this.onGoMenu) this.onGoMenu();
         });
 
-        this.soundBtn?.addEventListener("click", (e) => {
-            e.stopPropagation();
+        this._bindInstantButton(this.soundBtn, () => {
             if (this.onToggleSound) this.onToggleSound();
         });
     }
@@ -132,8 +159,12 @@ export class UIManager {
             el.classList.toggle("hidden", key !== name);
         });
 
+        const isHud = name === "hud";
         if (this.shootBtn) {
-            this.shootBtn.classList.toggle("hidden", name !== "hud");
+            this.shootBtn.classList.toggle("hidden", !isHud);
+        }
+        if (this.diveBtn) {
+            this.diveBtn.classList.toggle("hidden", !isHud);
         }
     }
 

@@ -1,7 +1,8 @@
 export class InputHandler {
-    constructor(canvas, shootBtn) {
+    constructor(canvas, shootBtn, diveBtn = null) {
         this.canvas = canvas;
         this.shootBtn = shootBtn;
+        this.diveBtn = diveBtn;
 
         this.onFlap = null;
         this.onDive = null;
@@ -12,8 +13,26 @@ export class InputHandler {
         this._bindEvents();
     }
 
+    _bindActionButton(btn, callback) {
+        if (!btn) return;
+
+        const clearPress = () => btn.classList.remove("is-pressed");
+
+        btn.addEventListener("pointerdown", (e) => {
+            if (!this.enabled) return;
+            if (e.pointerType === "mouse" && e.button !== 0) return;
+            e.preventDefault();
+            e.stopPropagation();
+            btn.classList.add("is-pressed");
+            if (callback) callback();
+        });
+
+        btn.addEventListener("pointerup", clearPress);
+        btn.addEventListener("pointercancel", clearPress);
+        btn.addEventListener("pointerleave", clearPress);
+    }
+
     _bindEvents() {
-        // Клавиатура: Пробел / W / Стрелка вверх — прыжок; S — прыжок вниз; F / D / Enter / Shift — плевок яблоком; P / Esc — пауза
         window.addEventListener("keydown", (e) => {
             if (!this.enabled) return;
 
@@ -24,7 +43,7 @@ export class InputHandler {
             ) {
                 e.preventDefault();
                 if (!e.repeat && this.onFlap) this.onFlap();
-            } else if (e.code === "KeyS") {
+            } else if (e.code === "KeyS" || e.code === "ArrowDown") {
                 e.preventDefault();
                 if (!e.repeat && this.onDive) this.onDive();
             } else if (
@@ -42,25 +61,28 @@ export class InputHandler {
             }
         });
 
-        // Тап / клик по игровому полю — прыжок
         const handlePointerDown = (e) => {
             if (!this.enabled) return;
-            // Не триггерим прыжок, если нажали на кнопку интерфейса
+            if (e.pointerType === "mouse" && e.button !== 0) return;
             if (e.target.closest("button")) return;
             e.preventDefault();
             if (this.onFlap) this.onFlap();
         };
 
-        this.canvas.addEventListener("pointerdown", handlePointerDown);
+        this.canvas?.addEventListener("pointerdown", handlePointerDown);
 
-        // Кнопка плевка яблоком (для мобилок и мыши)
-        if (this.shootBtn) {
-            this.shootBtn.addEventListener("pointerdown", (e) => {
-                if (!this.enabled) return;
-                e.preventDefault();
-                e.stopPropagation();
-                if (this.onShoot) this.onShoot();
-            });
+        this._bindActionButton(this.diveBtn, () => this.onDive?.());
+        this._bindActionButton(this.shootBtn, () => this.onShoot?.());
+    }
+
+    setControls({ shootBtn, diveBtn } = {}) {
+        if (shootBtn && shootBtn !== this.shootBtn) {
+            this.shootBtn = shootBtn;
+            this._bindActionButton(this.shootBtn, () => this.onShoot?.());
+        }
+        if (diveBtn && diveBtn !== this.diveBtn) {
+            this.diveBtn = diveBtn;
+            this._bindActionButton(this.diveBtn, () => this.onDive?.());
         }
     }
 

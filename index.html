@@ -4,7 +4,7 @@
         <meta charset="UTF-8" />
         <meta
             name="viewport"
-            content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+            content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
         />
         <title data-i18n="title">
             Flappy Lappy — Гусь против котов и хлеба
@@ -15,14 +15,10 @@
     </head>
     <body>
         <div id="game-wrapper">
-            <!-- Игровой холст с фиксированным логическим разрешением (масштабируется CSS) -->
             <canvas id="game-canvas" width="480" height="800"></canvas>
 
-            <!-- Слой интерфейса поверх Canvas -->
             <div id="ui-layer">
-                <!-- Верхняя панель со счётом и управлением во время игры -->
                 <div id="hud-screen" class="hud-bar hidden">
-                    <!-- Полоса прогресса до следующей локации -->
                     <div
                         id="location-progress-wrap"
                         class="location-progress-wrap"
@@ -45,6 +41,7 @@
                     </div>
                     <div class="hud-actions">
                         <button
+                            type="button"
                             id="sound-btn"
                             class="icon-btn"
                             data-i18n-aria="soundAria"
@@ -53,6 +50,7 @@
                             🔊
                         </button>
                         <button
+                            type="button"
                             id="pause-btn"
                             class="icon-btn"
                             data-i18n-aria="pauseAria"
@@ -63,10 +61,20 @@
                     </div>
                 </div>
 
-                <!-- Кнопка плевка яблоком для мобильных устройств и мыши -->
+                <!-- Кнопки управления персонажем для телефона и мыши -->
                 <button
+                    type="button"
+                    id="dive-btn"
+                    class="action-btn action-btn--dive hidden"
+                    data-i18n-aria="diveAria"
+                    aria-label="Нырнуть вниз"
+                >
+                    ⬇
+                </button>
+                <button
+                    type="button"
                     id="shoot-btn"
-                    class="action-btn hidden"
+                    class="action-btn action-btn--shoot hidden"
                     data-i18n-aria="shootAria"
                     aria-label="Плюнуть яблоком"
                 >
@@ -183,6 +191,7 @@
                         restart: "Ещё раз",
                         soundAria: "Выключить звук",
                         pauseAria: "Пауза",
+                        diveAria: "Нырнуть вниз",
                         shootAria: "Плюнуть яблоком",
                     },
                     en: {
@@ -202,6 +211,7 @@
                         restart: "Play Again",
                         soundAria: "Toggle sound",
                         pauseAria: "Pause",
+                        diveAria: "Dive down",
                         shootAria: "Shoot apple",
                     },
                 };
@@ -274,7 +284,6 @@
             })();
         </script>
 
-        <!-- Точка входа (ES-модули) -->
         <script type="module" src="./js/main.js"></script>
     </body>
 </html>

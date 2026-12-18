@@ -50,7 +50,11 @@ export class FlappyLappyGame {
         this.ui = new UIManager();
         this.sound = new SoundManager();
         this.yandex = new YandexService();
-        this.input = new InputHandler(this.canvas, this.ui.shootBtn);
+        this.input = new InputHandler(
+            this.canvas,
+            this.ui.shootBtn,
+            this.ui.diveBtn,
+        );
 
         const groundHeight = CONFIG.WORLD?.GROUND_HEIGHT ?? 90;
         this.spawner = new Spawner(this.height, groundHeight);
