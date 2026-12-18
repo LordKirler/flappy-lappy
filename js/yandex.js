@@ -139,7 +139,7 @@ export class YandexService {
             return [
                 {
                     rank: 1,
-                    name: "Гусь-Генерал",
+                    name: "Белка-Генерал",
                     score: Math.max(localBest, 25),
                 },
                 { rank: 2, name: "Хлебный Барон", score: 15 },
@@ -158,7 +158,7 @@ export class YandexService {
 
             return (res.entries || []).map((entry) => ({
                 rank: entry.rank,
-                name: entry.player?.publicName || "Анонимный гусь",
+                name: entry.player?.publicName || "Анонимная белка",
                 score: entry.score || 0,
             }));
         } catch (err) {

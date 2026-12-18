@@ -1,6 +1,6 @@
 import { CONFIG } from "./config.js";
 import { InputHandler } from "./input.js";
-import { Goose } from "./entities/goose.js";
+import { Squirrel } from "./entities/squirrel.js";
 import { Apple } from "./entities/apple.js";
 import { CloudManager } from "./entities/cloud.js";
 import { Spawner } from "./spawner.js";
@@ -85,7 +85,7 @@ export class FlappyLappyGame {
         this.groundScroll = 0;
         this.lastTime = 0;
 
-        this.goose = new Goose(this.width * 0.26, this.height * 0.45);
+        this.squirrel = new Squirrel(this.width * 0.26, this.height * 0.45);
         this.pipes = [];
         this.apples = [];
         this.enemies = [];
@@ -136,9 +136,9 @@ export class FlappyLappyGame {
             this.cloudManager.setDimensions(this.width, this.height);
         }
 
-        if (this.goose && this.state === STATE.MENU) {
-            this.goose.x = this.width * 0.26;
-            this.goose.y = this.height * 0.45;
+        if (this.squirrel && this.state === STATE.MENU) {
+            this.squirrel.x = this.width * 0.26;
+            this.squirrel.y = this.height * 0.45;
         }
     }
 
@@ -153,14 +153,14 @@ export class FlappyLappyGame {
 
         this.input.onFlap = () => {
             if (this.state === STATE.PLAYING) {
-                this.goose.flap();
+                this.squirrel.flap();
                 this.sound.playFlap();
             }
         };
 
         this.input.onShoot = () => {
-            if (this.state === STATE.PLAYING && this.goose.canShoot()) {
-                const spawn = this.goose.triggerShoot();
+            if (this.state === STATE.PLAYING && this.squirrel.canShoot()) {
+                const spawn = this.squirrel.triggerShoot();
                 this.apples.push(new Apple(spawn.x, spawn.y));
                 this.sound.playShoot();
             }
@@ -200,8 +200,8 @@ export class FlappyLappyGame {
         this.particles = [];
         this.cloudManager.init();
 
-        this.goose.reset(this.width * 0.26, this.height * 0.45);
-        this.goose.flap();
+        this.squirrel.reset(this.width * 0.26, this.height * 0.45);
+        this.squirrel.flap();
         this.sound.playFlap();
 
         this.ui.updateScore(this.score, this.bestScore);
@@ -232,7 +232,7 @@ export class FlappyLappyGame {
         this.enemies = [];
         this.particles = [];
         this.cloudManager.init();
-        this.goose.reset(this.width * 0.26, this.height * 0.45);
+        this.squirrel.reset(this.width * 0.26, this.height * 0.45);
         this.ui.updateScore(0, this.bestScore);
         this.ui.showScreen("menu");
         this.yandex.gameplayStop();
@@ -274,18 +274,19 @@ export class FlappyLappyGame {
         this.hasUsedRevive = true;
         this.invulnTimer = 1.6;
 
-        // Убираем ближайших врагов и трубы рядом с гусем, чтобы дать безопасный старт
-        this.enemies = this.enemies.filter((e) => e.x > this.goose.x + 180);
+        // Убираем ближайших врагов и трубы рядом с белкой, чтобы дать безопасный старт
+        this.enemies = this.enemies.filter((e) => e.x > this.squirrel.x + 180);
         this.pipes = this.pipes.filter(
             (p) =>
-                p.x > this.goose.x + 140 || p.x + p.width < this.goose.x - 40,
+                p.x > this.squirrel.x + 140 ||
+                p.x + p.width < this.squirrel.x - 40,
         );
 
-        this.goose.reset(
+        this.squirrel.reset(
             this.width * 0.26,
-            Math.max(120, Math.min(this.height - 200, this.goose.y)),
+            Math.max(120, Math.min(this.height - 200, this.squirrel.y)),
         );
-        this.goose.flap();
+        this.squirrel.flap();
 
         this.state = STATE.PLAYING;
         this.lastTime = performance.now();
@@ -314,7 +315,7 @@ export class FlappyLappyGame {
             this.groundScroll =
                 (this.groundScroll + this.worldSpeed * 0.6 * dt) % 48;
             this.cloudManager.update(dt, this.worldSpeed * 0.6);
-            this.goose.y =
+            this.squirrel.y =
                 this.height * 0.45 + Math.sin(performance.now() * 0.004) * 10;
             return;
         }
@@ -332,21 +333,21 @@ export class FlappyLappyGame {
             this.invulnTimer -= dt;
         }
 
-        // Гусь
-        this.goose.update(dt);
+        // Белка
+        this.squirrel.update(dt);
 
         // Потолок и земля
-        if (this.goose.y - this.goose.height * 0.35 < 0) {
-            this.goose.y = this.goose.height * 0.35;
-            this.goose.vy = 0;
+        if (this.squirrel.y - this.squirrel.height * 0.35 < 0) {
+            this.squirrel.y = this.squirrel.height * 0.35;
+            this.squirrel.vy = 0;
         }
 
         if (
-            this.goose.y + this.goose.height * 0.35 >=
+            this.squirrel.y + this.squirrel.height * 0.35 >=
             this.height - groundHeight
         ) {
-            this.goose.y =
-                this.height - groundHeight - this.goose.height * 0.35;
+            this.squirrel.y =
+                this.height - groundHeight - this.squirrel.height * 0.35;
             this.gameOver();
             return;
         }
@@ -360,13 +361,13 @@ export class FlappyLappyGame {
         if (spawnedPipes.length) this.pipes.push(...spawnedPipes);
         if (spawnedEnemies.length) this.enemies.push(...spawnedEnemies);
 
-        const gooseBox = this.goose.getHitbox();
+        const squirrelBox = this.squirrel.getHitbox();
 
         // Обновление труб
         for (const pipe of this.pipes) {
             pipe.update(dt, this.worldSpeed);
 
-            if (!pipe.passed && pipe.x + pipe.width < this.goose.x) {
+            if (!pipe.passed && pipe.x + pipe.width < this.squirrel.x) {
                 pipe.passed = true;
                 this._addScore(1);
                 this.sound.playScore();
@@ -374,8 +375,8 @@ export class FlappyLappyGame {
 
             if (this.invulnTimer <= 0) {
                 if (
-                    rectsOverlap(gooseBox, pipe.getTopRect()) ||
-                    rectsOverlap(gooseBox, pipe.getBottomRect())
+                    rectsOverlap(squirrelBox, pipe.getTopRect()) ||
+                    rectsOverlap(squirrelBox, pipe.getBottomRect())
                 ) {
                     this.gameOver();
                     return;
@@ -416,7 +417,7 @@ export class FlappyLappyGame {
             if (
                 enemy.active &&
                 this.invulnTimer <= 0 &&
-                rectsOverlap(gooseBox, enemyBox)
+                rectsOverlap(squirrelBox, enemyBox)
             ) {
                 this.gameOver();
                 return;
@@ -495,7 +496,7 @@ export class FlappyLappyGame {
             this.invulnTimer <= 0 ||
             Math.floor(this.invulnTimer * 16) % 2 === 0
         ) {
-            this.goose.draw(this.ctx);
+            this.squirrel.draw(this.ctx);
         }
 
         for (const p of this.particles) {

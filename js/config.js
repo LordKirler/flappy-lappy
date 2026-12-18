@@ -14,8 +14,8 @@ export const CONFIG = {
         MAX_SPEED: 340,
     },
 
-    // Параметры гуся
-    GOOSE: {
+    // Параметры белки
+    SQUIRREL: {
         START_X: 110,
         START_Y: 320,
         WIDTH: 46,
