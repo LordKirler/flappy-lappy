@@ -1,3 +1,27 @@
+const UI_TEXT = {
+    ru: {
+        revive: "❤️ Возродиться (реклама)",
+        reviveLoading: "Загрузка рекламы...",
+        leaderboardEmpty: "Пока нет записей в лидерборде",
+        soundMute: "Выключить звук",
+        soundUnmute: "Включить звук",
+    },
+    en: {
+        revive: "❤️ Revive (Ad)",
+        reviveLoading: "Loading ad...",
+        leaderboardEmpty: "No leaderboard entries yet",
+        soundMute: "Mute sound",
+        soundUnmute: "Unmute sound",
+    },
+};
+
+function getCurrentLang() {
+    const htmlLang = document.documentElement.lang;
+    const savedLang = localStorage.getItem("flappy_lappy_lang");
+    const raw = (htmlLang || savedLang || "ru").toLowerCase().split("-")[0];
+    return raw === "en" ? "en" : "ru";
+}
+
 export class UIManager {
     constructor() {
         this.screens = {
@@ -33,7 +57,17 @@ export class UIManager {
         this.onGoMenu = null;
         this.onToggleSound = null;
 
+        this._lastEntries = null;
+        this._isMuted = false;
+        this._isReviveLoading = false;
+        this._canRevive = true;
+
         this._bindButtons();
+        this._bindLanguageEvents();
+    }
+
+    _t() {
+        return UI_TEXT[getCurrentLang()] || UI_TEXT.ru;
     }
 
     _bindButtons() {
@@ -72,6 +106,26 @@ export class UIManager {
         });
     }
 
+    _bindLanguageEvents() {
+        window.addEventListener("languagechange:app", () => {
+            this._syncReviveButton();
+            this.updateSoundButton(this._isMuted);
+            if (this._lastEntries !== null) {
+                this.renderLeaderboard(this._lastEntries);
+            }
+        });
+    }
+
+    _syncReviveButton() {
+        if (!this.reviveBtn) return;
+        const dict = this._t();
+        this.reviveBtn.hidden = !this._canRevive;
+        this.reviveBtn.disabled = !this._canRevive || this._isReviveLoading;
+        this.reviveBtn.textContent = this._isReviveLoading
+            ? dict.reviveLoading
+            : dict.revive;
+    }
+
     showScreen(name) {
         Object.entries(this.screens).forEach(([key, el]) => {
             if (!el) return;
@@ -100,34 +154,30 @@ export class UIManager {
         if (this.finalBestScoreEl) {
             this.finalBestScoreEl.textContent = String(bestScore);
         }
-        if (this.reviveBtn) {
-            this.reviveBtn.hidden = !canRevive;
-            this.reviveBtn.disabled = !canRevive;
-            this.reviveBtn.textContent = "❤️ Возродиться (реклама)";
-        }
+        this._canRevive = Boolean(canRevive);
+        this._isReviveLoading = false;
+        this._syncReviveButton();
         this.showScreen("gameover");
     }
 
     setReviveLoading(isLoading) {
-        if (!this.reviveBtn) return;
-        this.reviveBtn.disabled = isLoading;
-        this.reviveBtn.textContent = isLoading
-            ? "Загрузка рекламы..."
-            : "❤️ Возродиться (реклама)";
+        this._isReviveLoading = Boolean(isLoading);
+        this._syncReviveButton();
     }
 
     renderLeaderboard(entries = []) {
+        this._lastEntries = Array.isArray(entries) ? entries : [];
         if (!this.leaderboardListEl) return;
         this.leaderboardListEl.innerHTML = "";
 
-        if (!entries.length) {
+        if (!this._lastEntries.length) {
             const li = document.createElement("li");
-            li.textContent = "Пока нет записей в лидерборде";
+            li.textContent = this._t().leaderboardEmpty;
             this.leaderboardListEl.appendChild(li);
             return;
         }
 
-        entries.forEach((item) => {
+        this._lastEntries.forEach((item) => {
             const li = document.createElement("li");
             const rank = document.createElement("span");
             rank.className = "lb-rank";
@@ -147,11 +197,13 @@ export class UIManager {
     }
 
     updateSoundButton(isMuted) {
+        this._isMuted = Boolean(isMuted);
         if (!this.soundBtn) return;
-        this.soundBtn.textContent = isMuted ? "🔇" : "🔊";
+        const dict = this._t();
+        this.soundBtn.textContent = this._isMuted ? "🔇" : "🔊";
         this.soundBtn.setAttribute(
             "aria-label",
-            isMuted ? "Включить звук" : "Выключить звук",
+            this._isMuted ? dict.soundUnmute : dict.soundMute,
         );
     }
 }

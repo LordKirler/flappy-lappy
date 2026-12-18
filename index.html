@@ -6,7 +6,9 @@
             name="viewport"
             content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
         />
-        <title>Flappy Lappy — Гусь против котов и хлеба</title>
+        <title data-i18n="title">
+            Flappy Lappy — Гусь против котов и хлеба
+        </title>
         <link rel="stylesheet" href="style.css" />
         <!-- Yandex Games SDK -->
         <script src="https://yandex.ru/games/sdk/v2"></script>
@@ -37,13 +39,15 @@
                     <div class="score-group">
                         <div id="score-value">0</div>
                         <div class="hud-best">
-                            Рекорд: <span id="best-value">0</span>
+                            <span data-i18n="bestLabel">Рекорд</span>:
+                            <span id="best-value">0</span>
                         </div>
                     </div>
                     <div class="hud-actions">
                         <button
                             id="sound-btn"
                             class="icon-btn"
+                            data-i18n-aria="soundAria"
                             aria-label="Выключить звук"
                         >
                             🔊
@@ -51,6 +55,7 @@
                         <button
                             id="pause-btn"
                             class="icon-btn"
+                            data-i18n-aria="pauseAria"
                             aria-label="Пауза"
                         >
                             ⏸
@@ -62,6 +67,7 @@
                 <button
                     id="shoot-btn"
                     class="action-btn hidden"
+                    data-i18n-aria="shootAria"
                     aria-label="Плюнуть яблоком"
                 >
                     🍎
@@ -69,55 +75,204 @@
 
                 <!-- Главное меню -->
                 <div id="menu-screen" class="overlay-screen">
+                    <div class="lang-switch" role="group" aria-label="Language">
+                        <button type="button" class="lang-btn" data-lang="ru">
+                            RU
+                        </button>
+                        <button type="button" class="lang-btn" data-lang="en">
+                            EN
+                        </button>
+                    </div>
+
                     <h1 class="game-title">Flappy Lappy</h1>
-                    <p class="subtitle">
+                    <p class="subtitle" data-i18n="subtitle">
                         Уклоняйся от труб, отбивайся от котов и хлеба!
                     </p>
                     <div class="best-score-badge">
-                        <span
-                            >Рекорд:
-                            <strong id="menu-best-score">0</strong></span
-                        >
+                        <span>
+                            <span data-i18n="bestLabel">Рекорд</span>:
+                            <strong id="menu-best-score">0</strong>
+                        </span>
                     </div>
-                    <button id="start-btn" class="primary-btn">ИГРАТЬ</button>
-                    <button id="leaderboard-btn" class="secondary-btn">
+                    <button id="start-btn" class="primary-btn" data-i18n="play">
+                        ИГРАТЬ
+                    </button>
+                    <button
+                        id="leaderboard-btn"
+                        class="secondary-btn"
+                        data-i18n="leaderboard"
+                    >
                         Лидеры
                     </button>
                     <div id="leaderboard-panel" class="leaderboard-box hidden">
-                        <h3>Топ игроков</h3>
+                        <h3 data-i18n="leaderboardTitle">Топ игроков</h3>
                         <ol id="leaderboard-list" class="leaderboard-list"></ol>
                     </div>
                 </div>
 
                 <!-- Экран паузы -->
                 <div id="pause-screen" class="overlay-screen hidden">
-                    <h2>Пауза</h2>
-                    <button id="resume-btn" class="primary-btn">
+                    <h2 data-i18n="pauseTitle">Пауза</h2>
+                    <button
+                        id="resume-btn"
+                        class="primary-btn"
+                        data-i18n="resume"
+                    >
                         Продолжить
                     </button>
-                    <button id="menu-from-pause-btn" class="secondary-btn">
+                    <button
+                        id="menu-from-pause-btn"
+                        class="secondary-btn"
+                        data-i18n="toMenu"
+                    >
                         В меню
                     </button>
                 </div>
 
                 <!-- Экран проигрыша -->
                 <div id="gameover-screen" class="overlay-screen hidden">
-                    <h2>Потрачено!</h2>
+                    <h2 data-i18n="gameOverTitle">Потрачено!</h2>
                     <div class="stats-box">
-                        <div>Счёт: <strong id="final-score">0</strong></div>
                         <div>
-                            Рекорд: <strong id="final-best-score">0</strong>
+                            <span data-i18n="scoreLabel">Счёт</span>:
+                            <strong id="final-score">0</strong>
+                        </div>
+                        <div>
+                            <span data-i18n="bestLabel">Рекорд</span>:
+                            <strong id="final-best-score">0</strong>
                         </div>
                     </div>
-                    <button id="revive-btn" class="reward-btn">
+                    <button
+                        id="revive-btn"
+                        class="reward-btn"
+                        data-i18n="revive"
+                    >
                         ❤️ Возродиться (реклама)
                     </button>
-                    <button id="restart-btn" class="primary-btn">
+                    <button
+                        id="restart-btn"
+                        class="primary-btn"
+                        data-i18n="restart"
+                    >
                         Ещё раз
                     </button>
                 </div>
             </div>
         </div>
+
+        <script>
+            (() => {
+                const STORAGE_KEY = "flappy_lappy_lang";
+                const SUPPORTED = ["ru", "en"];
+
+                const TRANSLATIONS = {
+                    ru: {
+                        title: "Flappy Lappy — Гусь против котов и хлеба",
+                        subtitle:
+                            "Уклоняйся от труб, отбивайся от котов и хлеба!",
+                        bestLabel: "Рекорд",
+                        scoreLabel: "Счёт",
+                        play: "ИГРАТЬ",
+                        leaderboard: "Лидеры",
+                        leaderboardTitle: "Топ игроков",
+                        pauseTitle: "Пауза",
+                        resume: "Продолжить",
+                        toMenu: "В меню",
+                        gameOverTitle: "Потрачено!",
+                        revive: "❤️ Возродиться (реклама)",
+                        restart: "Ещё раз",
+                        soundAria: "Выключить звук",
+                        pauseAria: "Пауза",
+                        shootAria: "Плюнуть яблоком",
+                    },
+                    en: {
+                        title: "Flappy Lappy — Goose vs Cats & Bread",
+                        subtitle:
+                            "Dodge pipes, fight off cats, and fend off bread!",
+                        bestLabel: "Best",
+                        scoreLabel: "Score",
+                        play: "PLAY",
+                        leaderboard: "Leaderboard",
+                        leaderboardTitle: "Top Players",
+                        pauseTitle: "Paused",
+                        resume: "Resume",
+                        toMenu: "Main Menu",
+                        gameOverTitle: "Wasted!",
+                        revive: "❤️ Revive (Ad)",
+                        restart: "Play Again",
+                        soundAria: "Toggle sound",
+                        pauseAria: "Pause",
+                        shootAria: "Shoot apple",
+                    },
+                };
+
+                function normalizeLang(raw) {
+                    if (!raw || typeof raw !== "string") return null;
+                    const base = raw.toLowerCase().split("-")[0];
+                    return SUPPORTED.includes(base) ? base : null;
+                }
+
+                function detectInitialLang() {
+                    const saved = normalizeLang(
+                        localStorage.getItem(STORAGE_KEY),
+                    );
+                    if (saved) return saved;
+
+                    const sdkLang = normalizeLang(
+                        window.ysdk?.environment?.i18n?.lang,
+                    );
+                    if (sdkLang) return sdkLang;
+
+                    const navLang = normalizeLang(navigator.language);
+                    if (navLang) return navLang;
+
+                    return "ru";
+                }
+
+                function applyLanguage(lang) {
+                    const target = SUPPORTED.includes(lang) ? lang : "ru";
+                    const dict = TRANSLATIONS[target];
+
+                    document.documentElement.lang = target;
+                    document.title = dict.title;
+
+                    document.querySelectorAll("[data-i18n]").forEach((el) => {
+                        const key = el.getAttribute("data-i18n");
+                        if (dict[key]) el.textContent = dict[key];
+                    });
+
+                    document
+                        .querySelectorAll("[data-i18n-aria]")
+                        .forEach((el) => {
+                            const key = el.getAttribute("data-i18n-aria");
+                            if (dict[key])
+                                el.setAttribute("aria-label", dict[key]);
+                        });
+
+                    document.querySelectorAll(".lang-btn").forEach((btn) => {
+                        const active = btn.getAttribute("data-lang") === target;
+                        btn.classList.toggle("is-active", active);
+                        btn.setAttribute("aria-pressed", String(active));
+                    });
+
+                    localStorage.setItem(STORAGE_KEY, target);
+                    window.dispatchEvent(
+                        new CustomEvent("languagechange:app", {
+                            detail: { lang: target },
+                        }),
+                    );
+                }
+
+                document.querySelectorAll(".lang-btn").forEach((btn) => {
+                    btn.addEventListener("click", () => {
+                        applyLanguage(btn.getAttribute("data-lang"));
+                    });
+                });
+
+                window.setGameLanguage = applyLanguage;
+                applyLanguage(detectInitialLang());
+            })();
+        </script>
 
         <!-- Точка входа (ES-модули) -->
         <script type="module" src="./js/main.js"></script>

@@ -86,8 +86,24 @@ export class FlappyLappyGame {
     async _bootstrap() {
         this.yandex.onAudioPause = () => this.sound.setAdPaused(true);
         this.yandex.onAudioResume = () => this.sound.setAdPaused(false);
+        this.yandex.onGamePause = () => {
+            if (this.state === STATE.PLAYING) {
+                this.pauseGame();
+            }
+        };
+        this.yandex.onGameResume = () => {
+            if (this.state === STATE.PLAYING) {
+                this.lastTime = performance.now();
+                this.yandex.gameplayStart();
+            }
+        };
 
         await this.yandex.init();
+
+        if (!localStorage.getItem("flappy_lappy_lang")) {
+            window.setGameLanguage?.(this.yandex.getLanguage());
+        }
+
         this.bestScore = await this.yandex.loadBestScore();
         this.ui.updateScore(0, this.bestScore);
         this._updateLocationProgress();
@@ -137,6 +153,17 @@ export class FlappyLappyGame {
 
     _bindEvents() {
         window.addEventListener("resize", () => this._resizeCanvas());
+
+        window.addEventListener("languagechange:app", () => {
+            this._updateLocationProgress();
+            if (this.state === STATE.GAMEOVER) {
+                this.ui.showGameOver(
+                    this.score,
+                    this.bestScore,
+                    !this.hasUsedRevive,
+                );
+            }
+        });
 
         document.addEventListener("visibilitychange", () => {
             if (document.hidden && this.state === STATE.PLAYING) {

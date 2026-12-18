@@ -1,5 +1,7 @@
 import { CONFIG } from "./config.js";
 
+const SUPPORTED_LANGS = ["ru", "en"];
+
 export class YandexService {
     constructor() {
         this.ysdk = null;
@@ -10,6 +12,8 @@ export class YandexService {
 
         this.onAudioPause = null;
         this.onAudioResume = null;
+        this.onGamePause = null;
+        this.onGameResume = null;
     }
 
     async init() {
@@ -25,7 +29,10 @@ export class YandexService {
 
         try {
             this.ysdk = await window.YaGames.init();
+            window.ysdk = this.ysdk;
             this.isInitialized = true;
+
+            this._bindLifecycleEvents();
 
             try {
                 this.player = await this.ysdk.getPlayer({ scopes: false });
@@ -50,20 +57,48 @@ export class YandexService {
         }
     }
 
+    _bindLifecycleEvents() {
+        if (!this.ysdk || typeof this.ysdk.on !== "function") return;
+
+        try {
+            this.ysdk.on("game_api_pause", () => {
+                if (this.onAudioPause) this.onAudioPause();
+                if (this.onGamePause) this.onGamePause();
+            });
+
+            this.ysdk.on("game_api_resume", () => {
+                if (this.onAudioResume) this.onAudioResume();
+                if (this.onGameResume) this.onGameResume();
+            });
+        } catch (err) {
+            console.warn(
+                "[YandexService] Не удалось подписаться на события жизненного цикла:",
+                err,
+            );
+        }
+    }
+
+    getLanguage() {
+        const raw =
+            this.ysdk?.environment?.i18n?.lang || navigator.language || "ru";
+        const base = String(raw).toLowerCase().split("-")[0];
+        return SUPPORTED_LANGS.includes(base) ? base : "ru";
+    }
+
     ready() {
-        if (this.ysdk && this.ysdk.features && this.ysdk.features.LoadingAPI) {
+        if (this.ysdk?.features?.LoadingAPI?.ready) {
             this.ysdk.features.LoadingAPI.ready();
         }
     }
 
     gameplayStart() {
-        if (this.ysdk && this.ysdk.features && this.ysdk.features.GameplayAPI) {
+        if (this.ysdk?.features?.GameplayAPI?.start) {
             this.ysdk.features.GameplayAPI.start();
         }
     }
 
     gameplayStop() {
-        if (this.ysdk && this.ysdk.features && this.ysdk.features.GameplayAPI) {
+        if (this.ysdk?.features?.GameplayAPI?.stop) {
             this.ysdk.features.GameplayAPI.stop();
         }
     }
@@ -115,11 +150,12 @@ export class YandexService {
     }
 
     async submitScoreToLeaderboard(score) {
-        if (!this.leaderboards || !CONFIG.YANDEX.LEADERBOARD_NAME) return;
+        const boardName = CONFIG?.YANDEX?.LEADERBOARD_NAME;
+        if (!this.leaderboards || !boardName) return;
 
         try {
             await this.leaderboards.setLeaderboardScore(
-                CONFIG.YANDEX.LEADERBOARD_NAME,
+                boardName,
                 Math.max(0, Math.floor(score)),
             );
         } catch (err) {
@@ -131,34 +167,48 @@ export class YandexService {
     }
 
     async getLeaderboardEntries(limit = 5) {
-        if (!this.leaderboards || !CONFIG.YANDEX.LEADERBOARD_NAME) {
-            // Локальный мок для проверки UI вне Яндекс Игр
+        const boardName = CONFIG?.YANDEX?.LEADERBOARD_NAME;
+        if (!this.leaderboards || !boardName) {
             const localBest = Number(
                 localStorage.getItem("flappy_lappy_best_score") || 0,
             );
+            const isEn = this.getLanguage() === "en";
             return [
                 {
                     rank: 1,
-                    name: "Белка-Генерал",
+                    name: isEn ? "General Squirrel" : "Белка-Генерал",
                     score: Math.max(localBest, 25),
                 },
-                { rank: 2, name: "Хлебный Барон", score: 15 },
-                { rank: 3, name: "Кот в Сапогах", score: 8 },
+                {
+                    rank: 2,
+                    name: isEn ? "Bread Baron" : "Хлебный Барон",
+                    score: 15,
+                },
+                {
+                    rank: 3,
+                    name: isEn ? "Puss in Boots" : "Кот в Сапогах",
+                    score: 8,
+                },
             ];
         }
 
         try {
             const res = await this.leaderboards.getLeaderboardEntries(
-                CONFIG.YANDEX.LEADERBOARD_NAME,
+                boardName,
                 {
                     quantityTop: limit,
                     includeUser: true,
                 },
             );
 
+            const fallbackName =
+                this.getLanguage() === "en"
+                    ? "Anonymous Squirrel"
+                    : "Анонимная белка";
+
             return (res.entries || []).map((entry) => ({
                 rank: entry.rank,
-                name: entry.player?.publicName || "Анонимная белка",
+                name: entry.player?.publicName || fallbackName,
                 score: entry.score || 0,
             }));
         } catch (err) {
@@ -169,13 +219,14 @@ export class YandexService {
 
     canShowInterstitial() {
         const now = Date.now();
-        const cooldownMs = (CONFIG.ADS?.INTERSTITIAL_COOLDOWN_SEC ?? 60) * 1000;
+        const cooldownMs =
+            (CONFIG?.ADS?.INTERSTITIAL_COOLDOWN_SEC ?? 60) * 1000;
         return now - this.lastInterstitialTime >= cooldownMs;
     }
 
     showInterstitial() {
         return new Promise((resolve) => {
-            if (!this.ysdk || !this.ysdk.adv || !this.canShowInterstitial()) {
+            if (!this.ysdk?.adv || !this.canShowInterstitial()) {
                 resolve(false);
                 return;
             }
@@ -206,8 +257,7 @@ export class YandexService {
 
     showRewardedVideo() {
         return new Promise((resolve) => {
-            if (!this.ysdk || !this.ysdk.adv) {
-                // В локальном режиме без SDK даём награду для удобства тестирования
+            if (!this.ysdk?.adv) {
                 resolve(true);
                 return;
             }
