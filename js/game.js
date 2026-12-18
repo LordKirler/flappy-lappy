@@ -342,6 +342,7 @@ export class FlappyLappyGame {
             dt,
             this.width + 40,
             this.score,
+            this.worldSpeed,
         );
         if (spawnedPipes.length) this.pipes.push(...spawnedPipes);
         if (spawnedEnemies.length) this.enemies.push(...spawnedEnemies);

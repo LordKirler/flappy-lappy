@@ -119,35 +119,54 @@ export class Obstacle {
             }
 
             case "split_gate": {
-                if (topH > 0) {
+                const barH = 26;
+                const upperClearance = Math.max(76, this.gap * 0.46);
+                const lowerClearance = Math.max(76, this.gap * 0.46);
+
+                const upperBlockH = Math.max(
+                    36,
+                    this.gapY - upperClearance - barH * 0.5,
+                );
+                const lowerBlockY = Math.min(
+                    this.canvasHeight - 36,
+                    this.gapY + lowerClearance + barH * 0.5,
+                );
+
+                if (upperBlockH > 36) {
                     blocks.push({
                         x: 0,
                         y: 0,
                         width: this.width,
-                        height: Math.max(40, topH * 0.72),
+                        height: upperBlockH,
                         orientation: "vertical",
                         pickets: usePickets,
                         capSide: "bottom",
                     });
                 }
-                // Плавающая горизонтальная перекладина посередине
+
+                // Смещённая перемычка создаёт два читаемых окна вместо одного заблокированного
+                const shift = (this.rng() - 0.5) * 44;
                 blocks.push({
-                    x: -6,
-                    y: this.gapY - 14,
-                    width: this.width + 12,
-                    height: 28,
+                    x: -4,
+                    y: Math.max(
+                        upperBlockH + 28,
+                        Math.min(
+                            lowerBlockY - barH - 28,
+                            this.gapY + shift - barH * 0.5,
+                        ),
+                    ),
+                    width: this.width + 8,
+                    height: barH,
                     orientation: "horizontal",
                     pickets: false,
                 });
-                if (bottomH > 0) {
+
+                if (this.canvasHeight - lowerBlockY > 36) {
                     blocks.push({
                         x: 0,
-                        y: Math.min(
-                            this.canvasHeight - 40,
-                            bottomY + bottomH * 0.25,
-                        ),
+                        y: lowerBlockY,
                         width: this.width,
-                        height: Math.max(40, bottomH * 0.75),
+                        height: this.canvasHeight - lowerBlockY,
                         orientation: "vertical",
                         pickets: usePickets,
                         capSide: "top",
