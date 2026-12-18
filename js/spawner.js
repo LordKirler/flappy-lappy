@@ -194,7 +194,10 @@ export class Spawner {
 
         this.enemyTimer -= dt * speedFactor;
         if (this.enemyTimer <= 0) {
-            const candidates = [...activeObstacles, ...spawnedPipes];
+            const safeObstacles = Array.isArray(activeObstacles)
+                ? activeObstacles
+                : [];
+            const candidates = [...safeObstacles, ...spawnedPipes];
             spawnedEnemies.push(this.#createEnemy(spawnX, candidates));
             this.enemyTimer = CONFIG.ENEMY?.SPAWN_INTERVAL ?? 2.3;
         }
