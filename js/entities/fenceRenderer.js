@@ -1,5 +1,3 @@
-import { CONFIG } from "../config.js";
-
 /**
  * Рендерер деревянных стен, горизонтальных балок коридора и заборов
  * с ровными досками без шипов и аккуратными пропорциями.
@@ -43,7 +41,8 @@ export class FenceRenderer {
 
         // Тонкий внешний контур
         ctx.strokeStyle = theme.outline;
-        ctx.lineWidth = 1.6;
+        ctx.globalAlpha = 0.85;
+        ctx.lineWidth = 1.4;
         ctx.strokeRect(x, y, width, height);
 
         ctx.restore();
@@ -57,17 +56,17 @@ export class FenceRenderer {
 
         for (let i = 0; i < plankCount; i++) {
             const px = x + i * plankW;
-            const toneShift = (rng() - 0.5) * 0.16;
+            const toneShift = (rng() - 0.5) * 0.14;
 
             ctx.fillStyle = toneShift > 0 ? theme.plankLight : theme.plankDark;
-            ctx.globalAlpha = Math.min(0.24, Math.abs(toneShift));
+            ctx.globalAlpha = Math.min(0.18, Math.abs(toneShift));
             ctx.fillRect(px, y, plankW, height);
             ctx.globalAlpha = 1;
 
             // Тонкий стык между досками
             if (i > 0) {
                 ctx.strokeStyle = theme.outline;
-                ctx.globalAlpha = 0.75;
+                ctx.globalAlpha = 0.55;
                 ctx.lineWidth = 1;
                 ctx.beginPath();
                 ctx.moveTo(px, y);
@@ -76,14 +75,16 @@ export class FenceRenderer {
                 ctx.globalAlpha = 1;
             }
 
-            // Лёгкая текстура волокон
-            ctx.strokeStyle = "rgba(0, 0, 0, 0.12)";
+            // Мягкая текстура волокон в тоне самой древесины
+            ctx.strokeStyle = theme.plankDark;
+            ctx.globalAlpha = 0.28;
             ctx.lineWidth = 0.8;
             const grainX = px + plankW * (0.28 + rng() * 0.44);
             ctx.beginPath();
             ctx.moveTo(grainX, y + 3);
             ctx.lineTo(grainX + (rng() - 0.5) * 3, y + height - 3);
             ctx.stroke();
+            ctx.globalAlpha = 1;
 
             // Редкий небольшой сучок
             if (
@@ -91,8 +92,8 @@ export class FenceRenderer {
                 rng() < CONFIG.OBSTACLES.FENCE_STYLE.KNOT_CHANCE
             ) {
                 const ky = y + 20 + rng() * (height - 40);
-                ctx.strokeStyle = theme.outline;
-                ctx.globalAlpha = 0.55;
+                ctx.strokeStyle = theme.plankDark;
+                ctx.globalAlpha = 0.45;
                 ctx.lineWidth = 0.9;
                 ctx.beginPath();
                 ctx.ellipse(
@@ -120,13 +121,13 @@ export class FenceRenderer {
         while (cy < y + height - 2) {
             const h = Math.min(y + height - cy, minH + rng() * (maxH - minH));
             ctx.fillStyle = idx % 2 === 0 ? theme.plankMid : theme.plankLight;
-            ctx.globalAlpha = 0.16;
+            ctx.globalAlpha = 0.14;
             ctx.fillRect(x, cy, width, h);
             ctx.globalAlpha = 1;
 
             if (idx > 0) {
                 ctx.strokeStyle = theme.outline;
-                ctx.globalAlpha = 0.75;
+                ctx.globalAlpha = 0.55;
                 ctx.lineWidth = 1;
                 ctx.beginPath();
                 ctx.moveTo(x, cy);
@@ -138,6 +139,7 @@ export class FenceRenderer {
             // Аккуратные гвозди по краям
             if (h >= 12 && rng() < CONFIG.OBSTACLES.FENCE_STYLE.NAIL_CHANCE) {
                 ctx.fillStyle = theme.nail;
+                ctx.globalAlpha = 0.85;
                 const ny = cy + h * 0.5;
                 const inset = Math.min(8, width * 0.15);
                 for (const nx of [x + inset, x + width - inset]) {
@@ -146,6 +148,7 @@ export class FenceRenderer {
                     ctx.arc(nx, ny, 1.4, 0, Math.PI * 2);
                     ctx.fill();
                 }
+                ctx.globalAlpha = 1;
             }
 
             cy += h;
@@ -164,9 +167,10 @@ export class FenceRenderer {
         for (const ry of positions) {
             if (ry <= y + 1 || ry + railH >= y + height - 1) continue;
             ctx.fillStyle = theme.railDark;
-            ctx.globalAlpha = 0.85;
+            ctx.globalAlpha = 0.78;
             ctx.fillRect(x, ry, width, railH);
             ctx.strokeStyle = theme.outline;
+            ctx.globalAlpha = 0.65;
             ctx.lineWidth = 1;
             ctx.strokeRect(x, ry, width, railH);
             ctx.globalAlpha = 1;
@@ -181,9 +185,9 @@ export class FenceRenderer {
         const strutW = 6;
         for (let sx = x + 24; sx < x + width - 16; sx += step) {
             ctx.fillStyle = theme.railLight;
-            ctx.globalAlpha = 0.32;
+            ctx.globalAlpha = 0.28;
             ctx.fillRect(sx, y, strutW, height);
-            ctx.globalAlpha = 0.7;
+            ctx.globalAlpha = 0.55;
             ctx.strokeStyle = theme.outline;
             ctx.lineWidth = 1;
             ctx.strokeRect(sx, y, strutW, height);
@@ -203,7 +207,7 @@ export class FenceRenderer {
         const trim = 4;
 
         ctx.fillStyle = theme.railDark;
-        ctx.globalAlpha = 0.55;
+        ctx.globalAlpha = 0.45;
 
         if (orientation === "vertical") {
             if (capSide === "top" || capSide === "both") {
@@ -236,7 +240,7 @@ export class FenceRenderer {
 
         const sway = Math.sin(time * 2.0) * 1.2;
         ctx.fillStyle = theme.moss;
-        ctx.globalAlpha = 0.65;
+        ctx.globalAlpha = 0.55;
 
         const count = Math.max(1, Math.floor(width / 36));
         for (let i = 0; i < count; i++) {
