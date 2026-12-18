@@ -1,4 +1,4 @@
-import { LOCATION_THEMES } from "./locations/locationThemes.js";
+import { LOCATION_THEMES } from "../locations/locationThemes.js";
 
 export const FENCE_THEMES = [
     {
