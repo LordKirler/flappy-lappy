@@ -2,6 +2,8 @@
  * Рендерер деревянных стен, горизонтальных балок коридора и заборов
  * с ровными досками без шипов и аккуратными пропорциями.
  */
+import { CONFIG } from "../config.js";
+
 export class FenceRenderer {
     static drawBlock(ctx, block, theme, rng, time = 0) {
         const { x, y, width, height, orientation = "vertical" } = block;
