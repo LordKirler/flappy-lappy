@@ -56,10 +56,243 @@ export class GameRenderer {
         this.ctx = ctx;
         this._groundTile = null;
         this._groundTileHeight = 0;
+        this._skyStars = this._createSkyStars(36);
+        this._cirrusBands = this._createCirrusBands(5);
     }
 
     setContext(ctx) {
         this.ctx = ctx;
+    }
+
+    _createSkyStars(count) {
+        const rand = mulberry32(9021077);
+        const stars = [];
+        for (let i = 0; i < count; i++) {
+            stars.push({
+                x: rand(),
+                y: rand() * 0.48,
+                r: 0.7 + rand() * 1.3,
+                phase: rand() * Math.PI * 2,
+                speed: 0.8 + rand() * 1.6,
+            });
+        }
+        return stars;
+    }
+
+    _createCirrusBands(count) {
+        const rand = mulberry32(133742);
+        const bands = [];
+        for (let i = 0; i < count; i++) {
+            bands.push({
+                yRatio: 0.14 + rand() * 0.38,
+                widthRatio: 0.28 + rand() * 0.34,
+                height: 8 + rand() * 12,
+                speed: 0.015 + rand() * 0.025,
+                offset: rand(),
+                alpha: 0.08 + rand() * 0.1,
+            });
+        }
+        return bands;
+    }
+
+    _drawSky(ctx, width, skyHeight, groundScroll, timeSec) {
+        // 1. Глубокий атмосферный градиент от зенита к тёплому горизонту
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, skyHeight);
+        skyGrad.addColorStop(0, "#0F3D8A");
+        skyGrad.addColorStop(0.28, "#1D6FD8");
+        skyGrad.addColorStop(0.62, "#5CC2F2");
+        skyGrad.addColorStop(0.86, "#CBEFFE");
+        skyGrad.addColorStop(1, "#FFF3D6");
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, width, skyHeight);
+
+        // 2. Тёплое боковое свечение атмосферы
+        const horizonGlow = ctx.createRadialGradient(
+            width * 0.78,
+            skyHeight * 0.92,
+            10,
+            width * 0.78,
+            skyHeight * 0.92,
+            Math.max(width, skyHeight) * 0.75,
+        );
+        horizonGlow.addColorStop(0, "rgba(255, 224, 163, 0.52)");
+        horizonGlow.addColorStop(0.45, "rgba(255, 244, 214, 0.18)");
+        horizonGlow.addColorStop(1, "rgba(255, 244, 214, 0)");
+        ctx.fillStyle = horizonGlow;
+        ctx.fillRect(0, 0, width, skyHeight);
+
+        // 3. Лёгкие звёздочки / высотный блеск в верхнем слое
+        ctx.save();
+        for (const star of this._skyStars) {
+            const twinkle =
+                0.5 + 0.5 * Math.sin(timeSec * star.speed + star.phase);
+            const alpha = (1 - star.y / 0.48) * 0.24 * twinkle;
+            if (alpha <= 0.01) continue;
+            ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(star.x * width, star.y * skyHeight, star.r, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
+
+        // 4. Солнце, ореол и медленно вращающиеся лучи
+        const sunX = width * 0.78;
+        const sunY = Math.max(76, skyHeight * 0.23);
+        const sunRadius = Math.max(24, Math.min(44, width * 0.042));
+
+        ctx.save();
+        const outerCorona = ctx.createRadialGradient(
+            sunX,
+            sunY,
+            sunRadius * 0.4,
+            sunX,
+            sunY,
+            sunRadius * 5.2,
+        );
+        outerCorona.addColorStop(0, "rgba(255, 250, 224, 0.85)");
+        outerCorona.addColorStop(0.22, "rgba(255, 226, 148, 0.34)");
+        outerCorona.addColorStop(0.6, "rgba(254, 240, 199, 0.1)");
+        outerCorona.addColorStop(1, "rgba(254, 240, 199, 0)");
+        ctx.fillStyle = outerCorona;
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, sunRadius * 5.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.translate(sunX, sunY);
+        ctx.rotate(timeSec * 0.04);
+        const rayCount = 12;
+        for (let i = 0; i < rayCount; i++) {
+            const angle = (i / rayCount) * Math.PI * 2;
+            ctx.save();
+            ctx.rotate(angle);
+            const rayGrad = ctx.createLinearGradient(0, 0, sunRadius * 4.2, 0);
+            rayGrad.addColorStop(0, "rgba(255, 248, 214, 0.22)");
+            rayGrad.addColorStop(1, "rgba(255, 248, 214, 0)");
+            ctx.fillStyle = rayGrad;
+            ctx.beginPath();
+            ctx.moveTo(sunRadius * 0.9, -4.5);
+            ctx.lineTo(sunRadius * 4.2, -1.2);
+            ctx.lineTo(sunRadius * 4.2, 1.2);
+            ctx.lineTo(sunRadius * 0.9, 4.5);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        }
+        ctx.restore();
+
+        ctx.save();
+        const sunDisc = ctx.createRadialGradient(
+            sunX - sunRadius * 0.2,
+            sunY - sunRadius * 0.2,
+            sunRadius * 0.1,
+            sunX,
+            sunY,
+            sunRadius,
+        );
+        sunDisc.addColorStop(0, "#FFFFFF");
+        sunDisc.addColorStop(0.65, "#FEF08A");
+        sunDisc.addColorStop(1, "#FBBF24");
+        ctx.fillStyle = sunDisc;
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, sunRadius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // 5. Тонкие перистые облака на заднем плане
+        const safeScroll = Number.isFinite(groundScroll) ? groundScroll : 0;
+        ctx.save();
+        for (const band of this._cirrusBands) {
+            const span = width + 240;
+            const drift =
+                (timeSec * band.speed * 180 + safeScroll * 0.03) % span;
+            const x =
+                ((((band.offset * span - drift) % span) + span) % span) - 120;
+            const y = skyHeight * band.yRatio;
+            const w = width * band.widthRatio;
+
+            const grad = ctx.createLinearGradient(x, y, x + w, y);
+            grad.addColorStop(0, "rgba(255, 255, 255, 0)");
+            grad.addColorStop(0.3, `rgba(255, 255, 255, ${band.alpha})`);
+            grad.addColorStop(0.7, `rgba(255, 248, 235, ${band.alpha * 1.15})`);
+            grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.ellipse(
+                x + w * 0.5,
+                y,
+                w * 0.5,
+                band.height * 0.5,
+                0,
+                0,
+                Math.PI * 2,
+            );
+            ctx.fill();
+        }
+        ctx.restore();
+
+        // 6. Дальние горы с воздушной перспективой (параллакс)
+        this._drawMountainLayer(ctx, width, skyHeight, safeScroll * 0.08, {
+            baseHeight: Math.max(58, skyHeight * 0.22),
+            amp1: 28,
+            amp2: 14,
+            freq1: 0.0045,
+            freq2: 0.011,
+            colorTop: "rgba(125, 178, 219, 0.55)",
+            colorBottom: "rgba(186, 224, 242, 0.72)",
+        });
+
+        this._drawMountainLayer(ctx, width, skyHeight, safeScroll * 0.16, {
+            baseHeight: Math.max(36, skyHeight * 0.14),
+            amp1: 18,
+            amp2: 9,
+            freq1: 0.007,
+            freq2: 0.016,
+            colorTop: "rgba(88, 152, 168, 0.52)",
+            colorBottom: "rgba(167, 214, 198, 0.78)",
+        });
+
+        // 7. Мягкая приземная дымка для плавного стыка с дёрном
+        const mistGrad = ctx.createLinearGradient(
+            0,
+            skyHeight - 36,
+            0,
+            skyHeight,
+        );
+        mistGrad.addColorStop(0, "rgba(255, 250, 235, 0)");
+        mistGrad.addColorStop(1, "rgba(255, 248, 225, 0.42)");
+        ctx.fillStyle = mistGrad;
+        ctx.fillRect(0, skyHeight - 36, width, 36);
+    }
+
+    _drawMountainLayer(ctx, width, skyHeight, scrollOffset, opts) {
+        const step = 12;
+        const baseY = skyHeight - opts.baseHeight;
+
+        const grad = ctx.createLinearGradient(
+            0,
+            baseY - opts.amp1,
+            0,
+            skyHeight,
+        );
+        grad.addColorStop(0, opts.colorTop);
+        grad.addColorStop(1, opts.colorBottom);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(0, skyHeight);
+        for (let x = 0; x <= width + step; x += step) {
+            const worldX = x + scrollOffset;
+            const h =
+                Math.sin(worldX * opts.freq1) * opts.amp1 +
+                Math.cos(worldX * opts.freq2 + 1.4) * opts.amp2;
+            ctx.lineTo(x, baseY - h);
+        }
+        ctx.lineTo(width, skyHeight);
+        ctx.closePath();
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.restore();
     }
 
     _buildGroundTile(groundHeight) {
@@ -333,17 +566,11 @@ export class GameRenderer {
         if (!ctx) return;
 
         const groundHeight = CONFIG.WORLD?.GROUND_HEIGHT ?? 90;
+        const skyHeight = Math.max(0, height - groundHeight);
+        const timeSec =
+            typeof performance !== "undefined" ? performance.now() * 0.001 : 0;
 
-        const skyGrad = ctx.createLinearGradient(
-            0,
-            0,
-            0,
-            height - groundHeight,
-        );
-        skyGrad.addColorStop(0, "#38BDF8");
-        skyGrad.addColorStop(1, "#BAE6FD");
-        ctx.fillStyle = skyGrad;
-        ctx.fillRect(0, 0, width, height - groundHeight);
+        this._drawSky(ctx, width, skyHeight, groundScroll, timeSec);
 
         cloudManager.draw(ctx);
 
