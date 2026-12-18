@@ -8,6 +8,7 @@ import { SoundManager } from "./sound.js";
 import { UIManager } from "./ui.js";
 import { YandexService } from "./yandex.js";
 import { GameRenderer, Particle } from "./game-renderer.js";
+import { LocationManager } from "./locations/locationManager.js";
 
 const STATE = {
     MENU: "MENU",
@@ -33,6 +34,7 @@ export class FlappyLappyGame {
         this.canvas = document.getElementById("game-canvas");
         this.ctx = this.canvas ? this.canvas.getContext("2d") : null;
         this.renderer = new GameRenderer(this.ctx);
+        this.locations = new LocationManager();
 
         this.width = CONFIG.WIDTH ?? 480;
         this.height = CONFIG.HEIGHT ?? 800;
@@ -175,6 +177,7 @@ export class FlappyLappyGame {
         this.hasUsedRevive = false;
         this.invulnTimer = 0.5;
         this.worldSpeed = CONFIG.WORLD?.BASE_SPEED ?? 190;
+        this.locations.reset();
         this.spawner.reset();
 
         this.pipes = [];
@@ -211,6 +214,7 @@ export class FlappyLappyGame {
 
     goToMenu() {
         this.state = STATE.MENU;
+        this.locations.reset();
         this.pipes = [];
         this.apples = [];
         this.enemies = [];
@@ -320,9 +324,18 @@ export class FlappyLappyGame {
 
         if (this.state !== STATE.PLAYING) return;
 
+        const { changed, location } = this.locations.update(dt, this.score);
+        if (changed) {
+            this.ui.showLocationBanner?.(location.name);
+        }
+
         const maxSpeed = CONFIG.WORLD?.MAX_SPEED ?? 340;
         const baseSpeed = CONFIG.WORLD?.BASE_SPEED ?? 190;
-        this.worldSpeed = Math.min(maxSpeed, baseSpeed + this.score * 2.5);
+        const speedBonus = location?.speedBonus ?? 0;
+        this.worldSpeed = Math.min(
+            maxSpeed,
+            baseSpeed + this.score * 2.5 + speedBonus,
+        );
         this._advanceGroundScroll(this.worldSpeed * dt);
         this.cloudManager.update(dt, this.worldSpeed);
 
@@ -437,6 +450,9 @@ export class FlappyLappyGame {
             squirrel: this.squirrel,
             particles: this.particles,
             invulnTimer: this.invulnTimer,
+            location: this.locations.current,
+            prevLocation: this.locations.previous,
+            locationTransition: this.locations.transition,
         });
     }
 
