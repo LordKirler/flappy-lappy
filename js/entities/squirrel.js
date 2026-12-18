@@ -49,6 +49,24 @@ export class Squirrel {
         this.scaleY = 1.14;
     }
 
+    dive() {
+        const diveForce =
+            PLAYER_CONFIG.DIVE_FORCE ??
+            Math.max(
+                Math.abs(PLAYER_CONFIG.JUMP_FORCE) * 1.05,
+                PLAYER_CONFIG.MAX_FALL_SPEED * 0.85,
+            );
+        this.vy = Math.min(
+            PLAYER_CONFIG.MAX_FALL_SPEED,
+            Math.max(this.vy, diveForce),
+        );
+        this.flapBoost = 0.65;
+        this.pawPhase = 0.25;
+        // Лёгкое вытягивание вниз при нырке
+        this.scaleX = 0.9;
+        this.scaleY = 1.12;
+    }
+
     canShoot() {
         return this.shootCooldown <= 0;
     }

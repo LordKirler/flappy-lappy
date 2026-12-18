@@ -151,6 +151,13 @@ export class FlappyLappyGame {
             }
         };
 
+        this.input.onDive = () => {
+            if (this.state === STATE.PLAYING) {
+                this.squirrel.dive();
+                (this.sound.playDive ?? this.sound.playFlap)?.call(this.sound);
+            }
+        };
+
         this.input.onShoot = () => {
             if (this.state === STATE.PLAYING && this.squirrel.canShoot()) {
                 const spawn = this.squirrel.triggerShoot();

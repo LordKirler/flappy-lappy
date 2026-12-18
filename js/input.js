@@ -4,6 +4,7 @@ export class InputHandler {
         this.shootBtn = shootBtn;
 
         this.onFlap = null;
+        this.onDive = null;
         this.onShoot = null;
         this.onPause = null;
 
@@ -12,7 +13,7 @@ export class InputHandler {
     }
 
     _bindEvents() {
-        // Клавиатура: Пробел / W / Стрелка вверх — прыжок; F / Enter / Shift — плевок яблоком; P / Esc — пауза
+        // Клавиатура: Пробел / W / Стрелка вверх — прыжок; S — прыжок вниз; F / D / Enter / Shift — плевок яблоком; P / Esc — пауза
         window.addEventListener("keydown", (e) => {
             if (!this.enabled) return;
 
@@ -23,8 +24,12 @@ export class InputHandler {
             ) {
                 e.preventDefault();
                 if (!e.repeat && this.onFlap) this.onFlap();
+            } else if (e.code === "KeyS") {
+                e.preventDefault();
+                if (!e.repeat && this.onDive) this.onDive();
             } else if (
                 e.code === "KeyF" ||
+                e.code === "KeyD" ||
                 e.code === "Enter" ||
                 e.code === "ShiftLeft" ||
                 e.code === "ShiftRight"
