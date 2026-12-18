@@ -95,7 +95,7 @@ const CHAIN_BLUEPRINTS = {
             },
             {
                 role: "exit",
-                pattern: "split_gate",
+                pattern: "classic_fence",
                 y: 0.5,
                 gap: 0.98,
                 spacing: 1.18,
@@ -108,7 +108,7 @@ const CHAIN_BLUEPRINTS = {
         nodes: [
             {
                 role: "entry",
-                pattern: "split_gate",
+                pattern: "classic_fence",
                 y: 0.48,
                 gap: 1.05,
                 spacing: 0.95,
@@ -129,81 +129,6 @@ const CHAIN_BLUEPRINTS = {
                 gap: 1.0,
                 spacing: 0.9,
                 lockHeight: true,
-            },
-        ],
-    },
-    needle_gauntlet: {
-        minScore: 5,
-        weight: 0.85,
-        nodes: [
-            {
-                role: "entry",
-                pattern: "classic_fence",
-                y: 0.28,
-                gap: 1.0,
-                spacing: 0.95,
-            },
-            {
-                role: "mid",
-                pattern: "staggered_barricade",
-                y: 0.68,
-                gap: 0.92,
-                spacing: 0.9,
-            },
-            {
-                role: "mid",
-                pattern: "split_gate",
-                y: 0.36,
-                gap: 0.9,
-                spacing: 0.9,
-            },
-            {
-                role: "exit",
-                pattern: "horizontal_corridor",
-                y: 0.54,
-                gap: 0.94,
-                spacing: 1.22,
-            },
-        ],
-    },
-    pendulum_lock: {
-        minScore: 7,
-        weight: 0.75,
-        nodes: [
-            {
-                role: "entry",
-                pattern: "picket_wall",
-                y: 0.3,
-                gap: 0.98,
-                spacing: 0.88,
-            },
-            {
-                role: "mid",
-                pattern: "staggered_barricade",
-                y: 0.66,
-                gap: 0.92,
-                spacing: 0.85,
-            },
-            {
-                role: "mid",
-                pattern: "picket_wall",
-                y: 0.33,
-                gap: 0.9,
-                spacing: 0.85,
-            },
-            {
-                role: "mid",
-                pattern: "split_gate",
-                y: 0.65,
-                gap: 0.9,
-                spacing: 0.88,
-            },
-            {
-                role: "exit",
-                pattern: "classic_fence",
-                y: 0.5,
-                gap: 1.02,
-                spacing: 1.2,
             },
         ],
     },
@@ -380,6 +305,7 @@ export class Spawner {
 
             return {
                 pattern: n.pattern ?? "classic_fence",
+                wallSide: n.wallSide ?? null,
                 yRatio,
                 gap: n.gap ?? n.gapScale ?? 1,
                 spacing: n.spacing ?? n.intervalScale ?? 1,
@@ -394,11 +320,33 @@ export class Spawner {
     }
 
     #resolvePattern(requested, score) {
+        if (requested === "staggered_barricade" || requested === "split_gate") {
+            return "classic_fence";
+        }
         const unlocks = CONFIG.OBSTACLES?.UNLOCK_SCORE ?? {};
         if (score >= (unlocks[requested] ?? 0)) return requested;
-        if (requested === "staggered_barricade" && score >= 1)
-            return "picket_wall";
         return "classic_fence";
+    }
+
+    #pickWallSide(pattern, node) {
+        if (pattern === "horizontal_corridor" || node.groupLock) {
+            return "both";
+        }
+        if (
+            node.wallSide === "top" ||
+            node.wallSide === "bottom" ||
+            node.wallSide === "both"
+        ) {
+            return node.wallSide;
+        }
+        const cfg = CONFIG.OBSTACLES?.SINGLE_WALL;
+        if (!cfg || cfg.ALLOW_IN_CHAINS === false) {
+            return "both";
+        }
+        if (Math.random() >= (cfg.CHANCE ?? 0)) {
+            return "both";
+        }
+        return Math.random() < (cfg.TOP_PROBABILITY ?? 0.5) ? "top" : "bottom";
     }
 
     #computeReachableGapY(targetY, playableHeight, distancePx, speed) {
@@ -451,6 +399,7 @@ export class Spawner {
             this.worldHeight - this.groundHeight,
         );
         const pattern = this.#resolvePattern(node.pattern, score);
+        const wallSide = this.#pickWallSide(pattern, node);
 
         const { MIN, MAX } = CONFIG.OBSTACLES.GAP;
         const corridorGap = CONFIG.OBSTACLES.CORRIDOR.GAP;
@@ -484,7 +433,6 @@ export class Spawner {
 
         let gapY;
         if (node.lockHeight && this.lastGapY !== null) {
-            // Соединяемые столбы и коридор сохраняют строго одинаковую высоту
             gapY = this.lastGapY;
         } else {
             const desiredY = node.yRatio * playableHeight;
@@ -496,8 +444,6 @@ export class Spawner {
             );
         }
 
-        // Для начала группы с коридором или самого коридора
-        // заранее приводим gapY к безопасным границам коридора
         if (pattern === "horizontal_corridor" || node.groupLock) {
             gapY = this.#clampCorridorCenterY(gapY, playableHeight, gapSize);
         }
@@ -513,6 +459,7 @@ export class Spawner {
             pattern,
             gapSize,
             corridorLength,
+            wallSide,
         });
 
         this.lastGapY = obstacle.gapY;
@@ -547,7 +494,15 @@ export class Spawner {
             const gapTop = overlappingObs.gapY - halfGap - beamPad;
             const gapBottom = overlappingObs.gapY + halfGap + beamPad;
 
-            if (y > gapTop && y < gapBottom) {
+            if (overlappingObs.wallSide === "top") {
+                if (y <= gapTop) {
+                    y = Math.min(maxY - 16, gapBottom + 24);
+                }
+            } else if (overlappingObs.wallSide === "bottom") {
+                if (y >= gapBottom) {
+                    y = Math.max(minY + 16, gapTop - 24);
+                }
+            } else if (y > gapTop && y < gapBottom) {
                 const mid = playableMid(minY, maxY);
                 y = overlappingObs.gapY < mid ? maxY - 16 : minY + 16;
             }

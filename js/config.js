@@ -45,6 +45,12 @@ export const CONFIG = {
             MIN_EDGE_MARGIN: 95,
         },
 
+        SINGLE_WALL: {
+            CHANCE: 0.3,
+            TOP_PROBABILITY: 0.5,
+            ALLOW_IN_CHAINS: true,
+        },
+
         CORRIDOR: {
             MIN_LENGTH: 220,
             MAX_LENGTH: 360,
@@ -69,24 +75,24 @@ export const CONFIG = {
         },
 
         PATTERN_WEIGHTS: {
-            classic_fence: 0.3,
-            horizontal_corridor: 0.24,
-            staggered_barricade: 0.18,
-            split_gate: 0.14,
-            picket_wall: 0.14,
+            classic_fence: 0.45,
+            horizontal_corridor: 0.25,
+            staggered_barricade: 0,
+            split_gate: 0,
+            picket_wall: 0.3,
         },
 
         UNLOCK_SCORE: {
             horizontal_corridor: 2,
-            staggered_barricade: 4,
-            split_gate: 6,
+            staggered_barricade: 9999,
+            split_gate: 9999,
             picket_wall: 1,
         },
 
         CHAINS: {
             corridor_bridge: {
                 unlockScore: 2,
-                weight: 0.2,
+                weight: 0.24,
                 lockHeight: true,
                 steps: [
                     {
@@ -110,8 +116,8 @@ export const CONFIG = {
                 ],
             },
             staircase_up: {
-                unlockScore: 1,
-                weight: 0.18,
+                unlockScore: 0,
+                weight: 0.2,
                 steps: [
                     { pattern: "classic_fence", y: 0.68, gapScale: 1.02 },
                     { pattern: "picket_wall", y: 0.5, gapScale: 0.98 },
@@ -119,17 +125,17 @@ export const CONFIG = {
                 ],
             },
             staircase_down: {
-                unlockScore: 1,
-                weight: 0.16,
+                unlockScore: 0,
+                weight: 0.18,
                 steps: [
                     { pattern: "classic_fence", y: 0.3, gapScale: 1.02 },
                     { pattern: "picket_wall", y: 0.49, gapScale: 0.98 },
-                    { pattern: "staggered_barricade", y: 0.68, gapScale: 0.96 },
+                    { pattern: "classic_fence", y: 0.68, gapScale: 0.96 },
                 ],
             },
             wave_slalom: {
-                unlockScore: 3,
-                weight: 0.16,
+                unlockScore: 2,
+                weight: 0.2,
                 steps: [
                     { pattern: "picket_wall", y: 0.34, gapScale: 1.0 },
                     { pattern: "classic_fence", y: 0.66, gapScale: 0.97 },
@@ -139,11 +145,11 @@ export const CONFIG = {
             },
             corridor_funnel: {
                 unlockScore: 4,
-                weight: 0.14,
+                weight: 0.18,
                 lockHeight: true,
                 steps: [
                     {
-                        pattern: "split_gate",
+                        pattern: "classic_fence",
                         y: 0.48,
                         gapScale: 1.0,
                         intervalScale: 0.9,
@@ -159,41 +165,6 @@ export const CONFIG = {
                         y: 0.48,
                         gapScale: 1.0,
                         intervalScale: 0.9,
-                    },
-                ],
-            },
-            feint_gate: {
-                unlockScore: 6,
-                weight: 0.08,
-                steps: [
-                    { pattern: "classic_fence", y: 0.28, gapScale: 0.98 },
-                    { pattern: "split_gate", y: 0.68, gapScale: 0.94 },
-                    { pattern: "classic_fence", y: 0.46, gapScale: 1.02 },
-                ],
-            },
-            barricade_gauntlet: {
-                unlockScore: 8,
-                weight: 0.08,
-                steps: [
-                    {
-                        pattern: "staggered_barricade",
-                        y: 0.38,
-                        gapScale: 0.94,
-                        intervalScale: 0.92,
-                    },
-                    {
-                        pattern: "classic_fence",
-                        y: 0.5,
-                        gapScale: 1.0,
-                        intervalScale: 0.92,
-                        lockHeight: true,
-                    },
-                    {
-                        pattern: "horizontal_corridor",
-                        y: 0.5,
-                        gapScale: 1.0,
-                        intervalScale: 0.95,
-                        lockHeight: true,
                     },
                 ],
             },
